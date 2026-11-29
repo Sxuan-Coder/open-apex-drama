@@ -139,6 +139,95 @@ void main() {
       reason: 'Windows 也应提前解析下一集，切集不再现场取址',
     );
   });
+
+  test('片尾暂停的压制条件：只有确实会连播才压控制层', () {
+    bool suppress({
+      bool autoPlay = true,
+      bool sleep = false,
+      bool last = false,
+      bool ended = true,
+    }) {
+      return shouldSuppressPauseControls(
+        autoPlay: autoPlay,
+        sleepTimerStopsAtEpisodeEnd: sleep,
+        lastEpisode: last,
+        episodeEnded: ended,
+      );
+    }
+
+    expect(suppress(), isTrue);
+    expect(suppress(ended: false), isFalse, reason: '普通暂停');
+    expect(suppress(autoPlay: false), isFalse, reason: '关自动播放');
+    expect(suppress(sleep: true), isFalse, reason: '定时播完本集');
+    expect(suppress(last: true), isFalse, reason: '最后一集');
+  });
+
+  test('预加载窗口：片尾 8 秒到 1 秒之间才启动', () {
+    bool start({
+      Duration remaining = const Duration(seconds: 5),
+      bool enabled = true,
+      bool preloaded = false,
+      bool preloading = false,
+      bool mini = false,
+      bool switching = false,
+      bool loading = false,
+      bool failed = false,
+      bool autoAdvance = true,
+    }) {
+      return shouldStartPreload(
+        enabled: enabled,
+        alreadyPreloaded: preloaded,
+        preloading: preloading,
+        miniPlayer: mini,
+        switchingQuality: switching,
+        loading: loading,
+        failedThisEpisode: failed,
+        autoAdvanceExpected: autoAdvance,
+        remaining: remaining,
+      );
+    }
+
+    expect(start(), isTrue);
+    expect(start(remaining: const Duration(seconds: 8)), isTrue);
+    expect(start(remaining: const Duration(seconds: 1)), isTrue);
+    expect(start(remaining: const Duration(seconds: 9)), isFalse);
+    expect(start(remaining: const Duration(milliseconds: 500)), isFalse);
+    expect(start(enabled: false), isFalse);
+    expect(start(preloaded: true), isFalse);
+    expect(start(preloading: true), isFalse);
+    expect(start(mini: true), isFalse);
+    expect(start(switching: true), isFalse);
+    expect(start(loading: true), isFalse);
+    expect(start(failed: true), isFalse);
+    expect(start(autoAdvance: false), isFalse);
+  });
+
+  test('提升条件：预加载的必须是下一集', () {
+    expect(
+      shouldPromotePreload(
+        hasPreload: true,
+        preloadEpisode: 2,
+        currentEpisode: 1,
+      ),
+      isTrue,
+    );
+    expect(
+      shouldPromotePreload(
+        hasPreload: true,
+        preloadEpisode: 3,
+        currentEpisode: 1,
+      ),
+      isFalse,
+    );
+    expect(
+      shouldPromotePreload(
+        hasPreload: false,
+        preloadEpisode: 2,
+        currentEpisode: 1,
+      ),
+      isFalse,
+    );
+  });
 }
 
 /// 记录被解析的分集 id，用来验证预取确实发生在桌面端。
@@ -151,3 +240,4 @@ class _RecordingPlaybackRepository extends MockPlaybackRepository {
     return super.resolve(episodeId);
   }
 }
+
