@@ -10,7 +10,7 @@ private enum PlayerPanel: String {
 }
 
 struct EpisodePlayer: View {
-    private static let accent = Cinema.accent
+    private static let accent = Color(red: 1, green: 59 / 255, blue: 92 / 255)
     @Environment(\.dismiss) private var dismiss
     @State private var panel: PlayerPanel?
     @State private var idle = UUID()
