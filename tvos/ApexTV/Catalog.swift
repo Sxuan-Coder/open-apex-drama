@@ -7,6 +7,7 @@ struct Series: Codable, Identifiable, Hashable {
     let episodeCount: Int?
     var description: String? = nil
     var isMultiSeason: Bool? = nil
+    var position: Int? = nil
 }
 
 struct Episode: Codable, Identifiable, Hashable {

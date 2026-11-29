@@ -227,23 +227,43 @@ private enum DavPassword {
 struct ShelfView: View {
     @EnvironmentObject private var library: WatchLibrary
     @State private var history = true
+    @State private var managing = false
     var body: some View {
-        VStack {
-            Picker("片库", selection: $history) {
-                Text("观看历史").tag(true)
-                Text("我的收藏").tag(false)
-            }.pickerStyle(.segmented)
-            NavigationLink("WebDAV 同步") { SyncView() }
+        VStack(alignment: .leading, spacing: 24) {
+            HStack {
+                TVHeading(title: "我的片库")
+                Spacer()
+                Button { managing.toggle() } label: { Pill(title: managing ? "完成" : "管理", icon: managing ? "checkmark" : "pencil") }
+                NavigationLink { SyncView() } label: { Pill(title: "同步设置", icon: "arrow.triangle.2.circlepath") }
+            }.buttonStyle(TileStyle())
+            HStack {
+                Button { history = true } label: { Pill(title: "观看历史", icon: "clock") }.buttonStyle(TileStyle(selected: history))
+                Button { history = false } label: { Pill(title: "我的收藏", icon: "star") }.buttonStyle(TileStyle(selected: !history))
+            }
             let entries = history ? library.document.history : library.document.favorites
-            if entries.isEmpty { Text(history ? "还没有观看记录" : "还没有收藏的剧集") }
-            List(entries) { entry in
-                HStack {
-                    NavigationLink { EpisodesView(series: entry.series) } label: {
-                        Text(history ? "\(entry.title) · 第 \(entry.lastEpisodeNumber) 集 · \(entry.progressSeconds) 秒" : entry.title)
-                    }
-                    Button("移除") {
-                        if history { library.removeHistory(entry.id) } else { library.toggle(entry.series) }
-                    }
+            if entries.isEmpty {
+                VStack(spacing: 22) {
+                    Image(systemName: history ? "clock" : "star").font(.system(size: 58)).foregroundStyle(Cinema.accent)
+                    Text(history ? "还没有观看记录" : "还没有收藏的剧集").font(.title3)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: Cinema.columns, alignment: .leading, spacing: 32) {
+                        ForEach(entries) { entry in
+                            let card = PosterCard(series: entry.series,
+                                caption: history ? "第 \(entry.lastEpisodeNumber) 集 · \(entry.progressSeconds / 60):\(String(format: "%02d", entry.progressSeconds % 60))" : nil,
+                                progress: history && entry.durationSeconds > 0 ? Double(entry.progressSeconds) / Double(entry.durationSeconds) : nil)
+                            if managing {
+                                Button {
+                                    if history { library.removeHistory(entry.id) } else { library.toggle(entry.series) }
+                                } label: { card.overlay(alignment: .topTrailing) {
+                                    Image(systemName: "minus.circle.fill").foregroundStyle(.white, .red).padding(8)
+                                } }.accessibilityLabel("移除" + entry.title)
+                            } else {
+                                NavigationLink { EpisodesView(series: entry.series) } label: { card }
+                            }
+                        }
+                    }.buttonStyle(TileStyle()).padding(12)
                 }
             }
         }
@@ -260,10 +280,20 @@ private struct SyncView: View {
     @State private var busy = false
     @EnvironmentObject private var library: WatchLibrary
     var body: some View {
-        VStack {
+        ScrollView {
+        HStack(alignment: .top, spacing: 60) {
+            VStack(alignment: .leading, spacing: 22) {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 64)).foregroundStyle(Cinema.accent)
+                TVHeading(title: "同步设置")
+                Text("使用和手机相同的 WebDAV 目录，即可同步收藏与观看进度。").font(.title3).foregroundStyle(.secondary)
+            }.frame(width: 420, alignment: .leading)
+            VStack(alignment: .leading, spacing: 20) {
+            Text("WebDAV 账户").font(.title3.bold())
             TextField("WebDAV 目录地址", text: $directory).textInputAutocapitalization(.never)
             TextField("用户名", text: $user).textInputAutocapitalization(.never)
             SecureField("密码", text: $password)
+            Divider().padding(.vertical, 6)
+            Text("个人偏好").font(.title3.bold())
             TextField("昵称", text: Binding(get: { nickname }, set: { nickname = $0; library.settingsChanged() }))
             Picker("同步方式", selection: $mode) {
                 ForEach(["手动", "每天", "改动后"], id: \.self) { Text($0) }
@@ -281,6 +311,8 @@ private struct SyncView: View {
                 }
             }.disabled(busy)
             Text(message.isEmpty ? library.syncStatus : message)
-        }.navigationTitle("WebDAV 同步").task(id: directory + "\n" + user) { password = DavPassword.read(directory, user) }
+            }.padding(38).background(Cinema.panel, in: RoundedRectangle(cornerRadius: 22))
+        }.padding(24)
+        }.modifier(CinemaSurface()).task(id: directory + "\n" + user) { password = DavPassword.read(directory, user) }
     }
 }

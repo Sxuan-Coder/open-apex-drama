@@ -102,10 +102,14 @@ func request(file, operation, id, cursor string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		var items []model.SeriesSummary
+		type rankedSeries struct {
+			model.SeriesSummary
+			Position int `json:"position"`
+		}
+		var items []rankedSeries
 		for _, row := range p.Items {
 			if row.SeriesID != "" {
-				items = append(items, model.SeriesSummary{ID: row.SeriesID, Title: row.Title, CoverURL: row.CoverURL, EpisodeCount: row.EpisodeCount})
+				items = append(items, rankedSeries{model.SeriesSummary{ID: row.SeriesID, Title: row.Title, CoverURL: row.CoverURL, EpisodeCount: row.EpisodeCount}, row.Position})
 			}
 		}
 		return struct {
@@ -141,6 +145,28 @@ func request(file, operation, id, cursor string) (any, error) {
 		p, err := c.Search(ctx, id, sdk.SearchOptions{Cursor: cursor})
 		if err != nil {
 			return nil, err
+		}
+		// Search summaries can omit artwork. Resolve the visible page in one batch.
+		var ids []string
+		for _, item := range p.Items {
+			if item.ID != "" && item.CoverURL == "" {
+				ids = append(ids, item.ID)
+			}
+		}
+		if len(ids) > 0 {
+			if details, err := c.GetSeriesBatch(ctx, ids); err == nil {
+				covers := make(map[string]string)
+				for _, detail := range details {
+					if detail.Series != nil {
+						covers[detail.Series.ID] = detail.Series.CoverURL
+					}
+				}
+				for i := range p.Items {
+					if p.Items[i].CoverURL == "" {
+						p.Items[i].CoverURL = covers[p.Items[i].ID]
+					}
+				}
+			}
 		}
 		return page{p.Items, next(p.HasMore, p.Cursor)}, nil
 	case "episodes":

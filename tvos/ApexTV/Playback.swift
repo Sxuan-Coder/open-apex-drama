@@ -199,8 +199,8 @@ struct EpisodePlayer: View {
             }
             .frame(minWidth: 76, minHeight: 69)
             .foregroundStyle(focus == id ? Color.black : active ? Self.accent : .white)
-            .background(focus == id ? Color.white : Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 16))
-        }.buttonStyle(.plain).focused($focus, equals: id)
+            .padding(.horizontal, 5)
+        }.buttonStyle(TileStyle(selected: active)).focused($focus, equals: id)
     }
 
     private var chrome: some View {
@@ -301,7 +301,10 @@ struct EpisodePlayer: View {
             Spacer()
             VStack(alignment: .leading, spacing: 28) {
                 HStack {
-                    Text(selection.rawValue).font(.title2.bold())
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(series.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(selection.rawValue).font(.title2.bold())
+                    }
                     Spacer()
                     control("关闭", "xmark") { closePanel() }
                 }
@@ -312,8 +315,8 @@ struct EpisodePlayer: View {
                             ScrollViewReader { proxy in
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104))], spacing: 20) {
                                     ForEach(items) { item in
-                                        Button("\(item.number)") { closePanel(); change(item, resume: true) }
-                                            .tint(episode.id == item.id ? Self.accent : nil)
+                                        Button { closePanel(); change(item, resume: true) } label: { Text("\(item.number)").padding(14).frame(maxWidth: .infinity) }
+                                            .buttonStyle(TileStyle(selected: episode.id == item.id))
                                             .disabled(item.playable == false).id(item.id)
                                     }
                                 }.padding(12).onAppear { proxy.scrollTo(episode.id, anchor: .center) }
@@ -348,14 +351,14 @@ struct EpisodePlayer: View {
                         }
                     }.padding(16)
                 }
-            }.padding(42).frame(width: 580).background(Color(white: 0.07).opacity(0.97))
+            }.padding(38).frame(width: 584).background(Cinema.panel.opacity(0.97), in: RoundedRectangle(cornerRadius: 24)).padding(24)
         }.onAppear { focus = "关闭" }
     }
 
     private func choice(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack { Text(title); Spacer(); if selected { Image(systemName: "checkmark").foregroundStyle(Self.accent) } }
-        }
+            HStack { Text(title); Spacer(); if selected { Image(systemName: "checkmark").foregroundStyle(Self.accent) } }.padding(18)
+        }.buttonStyle(TileStyle(selected: selected))
     }
 
     private func open(_ model: MediaModel) {
