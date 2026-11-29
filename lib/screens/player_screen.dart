@@ -813,6 +813,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         ]);
         SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       }
+    } else if (_isWindowsPlatform) {
+      // 没进过全屏也兜一次：上一页/异常退出可能留下不可 resize 的状态。
+      unawaited(_ensureWindowInteractive());
     }
     // 退出前的最后一次进度落盘（fire-and-forget，不阻塞销毁）。
     try {
@@ -1631,6 +1634,25 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       await windowManager.setFullScreen(false);
     } finally {
       await windowManager.setTitleBarStyle(TitleBarStyle.normal);
+      // 兜底：全屏链路里 window_manager 会把窗口标成不可 resize，
+      // 某些失败路径会残留，表现为标题栏拖不动、边框拉不动。
+      await windowManager.setResizable(true);
+    }
+  }
+
+  /// 把主窗口恢复到「可拖动 / 可缩放 / 系统标题栏」状态。
+  ///
+  /// 只在 Windows 播放页使用；全屏失败、dispose 中途等路径都可能留下
+  /// 无标题栏或不可 resize 的中间态。
+  Future<void> _ensureWindowInteractive() async {
+    if (!_isWindowsPlatform) {
+      return;
+    }
+    try {
+      await windowManager.setResizable(true);
+      await windowManager.setTitleBarStyle(TitleBarStyle.normal);
+    } catch (error) {
+      debugPrint('windowManager restore interactive error: $error');
     }
   }
 
@@ -1641,6 +1663,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     } catch (error) {
       debugPrint('windowManager restore error: $error');
     }
+    await _ensureWindowInteractive();
   }
 
   /// 全屏切换：桌面（Windows）用无标题栏的窗口全屏（不转方向、
