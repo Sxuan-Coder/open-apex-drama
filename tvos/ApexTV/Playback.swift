@@ -230,21 +230,23 @@ struct EpisodePlayer: View {
                         control("分享", "square.and.arrow.up") { panel = .share }
                     }
                 }.frame(maxHeight: .infinity)
-                timeline
-                HStack(spacing: 16) {
-                    control("上一集", "backward.end.fill") {
-                        if let item = items.last(where: { $0.number < episode.number && $0.playable != false }) { change(item, resume: true) }
-                    }.disabled(!items.contains { $0.number < episode.number && $0.playable != false })
-                    control(paused ? "播放" : "暂停", paused ? "play.fill" : "pause.fill", key: "播放") { paused.toggle() }
-                    control("下一集", "forward.end.fill") { advance() }
-                        .disabled(!items.contains { $0.number > episode.number && $0.playable != false })
-                    control(muted ? "取消静音" : "静音", muted ? "speaker.slash.fill" : "speaker.wave.2", key: "音量") { muted.toggle() }
-                    Spacer()
-                    control("\(rate.formatted())×", "speedometer", key: PlayerPanel.speed.rawValue) { panel = .speed }
-                    control("清晰度", "tv") { panel = .quality }
-                    control("选集", "square.grid.3x3") { panel = .episodes }
-                    control("收起", "chevron.down") { hide() }
-                }
+                VStack(spacing: 8) {
+                    timeline
+                    HStack(spacing: 16) {
+                        control("上一集", "backward.end.fill") {
+                            if let item = items.last(where: { $0.number < episode.number && $0.playable != false }) { change(item, resume: true) }
+                        }.disabled(!items.contains { $0.number < episode.number && $0.playable != false })
+                        control(paused ? "播放" : "暂停", paused ? "play.fill" : "pause.fill", key: "播放") { paused.toggle() }
+                        control("下一集", "forward.end.fill") { advance() }
+                            .disabled(!items.contains { $0.number > episode.number && $0.playable != false })
+                        control(muted ? "取消静音" : "静音", muted ? "speaker.slash.fill" : "speaker.wave.2", key: "音量") { muted.toggle() }
+                        Spacer()
+                        control("\(rate.formatted())×", "speedometer", key: PlayerPanel.speed.rawValue) { panel = .speed }
+                        control("清晰度", "tv") { panel = .quality }
+                        control("选集", "square.grid.3x3") { panel = .episodes }
+                        control("收起", "chevron.down") { hide() }
+                    }
+                }.padding(18).cinemaGlass(radius: 28)
             }.padding(.horizontal, 76).padding(.vertical, 48)
         }.foregroundStyle(.white)
         .onPlayPauseCommand { paused.toggle(); idle = UUID() }
@@ -351,7 +353,7 @@ struct EpisodePlayer: View {
                         }
                     }.padding(16)
                 }
-            }.padding(38).frame(width: 584).background(Cinema.panel.opacity(0.97), in: RoundedRectangle(cornerRadius: 24)).padding(24)
+            }.padding(38).frame(width: 584).cinemaGlass(radius: 24).padding(24)
         }.onAppear { focus = "关闭" }
     }
 

@@ -30,24 +30,19 @@ private enum Destination: String, CaseIterable {
 
 private struct MainMenu: View {
     @State private var selection = Destination.home
+    @State private var showingMenu = false
+    @FocusState private var menuFocus: Destination?
+    @Namespace private var navigationScope
+    @Environment(\.resetFocus) private var resetFocus
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func closeMenu() {
+        showingMenu = false
+        resetFocus(in: navigationScope)
+    }
+
     var body: some View {
-        HStack(spacing: 36) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    Image(systemName: "play.fill").foregroundStyle(Cinema.accent)
-                    Text("ApexDrama").font(.system(size: 28, weight: .bold))
-                }.padding(.bottom, 42)
-                ForEach(Destination.allCases, id: \.self) { item in
-                    Button { selection = item } label: {
-                        HStack(spacing: 16) {
-                            Image(systemName: item.symbol).frame(width: 34)
-                            Text(item.rawValue).lineLimit(1).fixedSize()
-                            Spacer()
-                        }.padding(16).font(.system(size: 26, weight: .semibold))
-                    }.buttonStyle(TileStyle(selected: selection == item, quiet: true))
-                }
-                Spacer()
-            }.frame(width: 202).padding(.top, 14).focusSection()
+        ZStack(alignment: .leading) {
             VStack {
                 switch selection {
                 case .home: LibraryView()
@@ -57,8 +52,43 @@ private struct MainMenu: View {
                 case .search: SearchView()
                 case .shelf: ShelfView()
                 }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).focusSection()
-        }.modifier(CinemaSurface())
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .environment(\.openTVMenu, { showingMenu = true })
+            .onMoveCommand { if $0 == .left { showingMenu = true } }
+            .prefersDefaultFocus(!showingMenu, in: navigationScope)
+            .disabled(showingMenu)
+            .accessibilityHidden(showingMenu)
+
+            if showingMenu {
+                Color.black.opacity(0.28).ignoresSafeArea().allowsHitTesting(false)
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("ApexDrama", systemImage: "play.fill")
+                        .font(.system(size: 28, weight: .bold)).padding(16)
+                    ForEach(Destination.allCases, id: \.self) { item in
+                        Button {
+                            selection = item
+                            closeMenu()
+                        } label: {
+                            Label(item.rawValue, systemImage: item.symbol)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(16).font(.system(size: 26, weight: .semibold))
+                        }
+                        .buttonStyle(TileStyle(selected: selection == item, quiet: true))
+                        .focused($menuFocus, equals: item)
+                    }
+                }
+                .padding(18).frame(width: 274).cinemaGlass(radius: 32)
+                .onAppear { menuFocus = selection }
+                .onMoveCommand { if $0 == .right { closeMenu() } }
+                .onExitCommand { closeMenu() }
+                .transition(.move(edge: .leading).combined(with: .opacity))
+
+            }
+        }
+        .focusScope(navigationScope)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: showingMenu)
+        .modifier(CinemaSurface())
     }
 }
 
@@ -74,7 +104,7 @@ struct LibraryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
-                TVHeading(title: "首页")
+                NavigationHeading(title: "首页")
                 Spacer()
                 Button { refresh += 1 } label: { Pill(title: "换一换", icon: "arrow.clockwise") }.buttonStyle(TileStyle(quiet: true))
             }
@@ -111,7 +141,7 @@ struct SearchView: View {
     private func search() { submitted = query.trimmingCharacters(in: .whitespacesAndNewlines) }
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            TVHeading(title: "搜索")
+            NavigationHeading(title: "搜索")
             HStack(spacing: 18) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Cinema.accent)
                 TextField("按剧名搜索", text: $query).onSubmit(search)
@@ -148,7 +178,7 @@ struct CategoryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             HStack {
-                TVHeading(title: "分类")
+                NavigationHeading(title: "分类")
                 Spacer()
                 if !rows.isEmpty {
                 NavigationLink {
@@ -198,7 +228,7 @@ struct RankView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             HStack {
-                TVHeading(title: label)
+                NavigationHeading(title: label)
                 Spacer()
                 Button { selecting = true } label: { Pill(title: "切换榜单", icon: "list.bullet") }
                     .buttonStyle(TileStyle()).disabled(groups.isEmpty)
@@ -386,7 +416,7 @@ struct FeedView: View {
     @State private var error = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
-            TVHeading(title: "看剧")
+            NavigationHeading(title: "看剧")
             if let current {
                 Spotlight(series: current, height: 530) {
                     HStack {

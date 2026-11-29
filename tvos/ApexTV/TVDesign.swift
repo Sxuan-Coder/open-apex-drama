@@ -17,6 +17,18 @@ struct CinemaSurface: ViewModifier {
     }
 }
 
+extension View {
+    @ViewBuilder
+    func cinemaGlass(radius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if #available(tvOS 26, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+        }
+    }
+}
+
 struct TileStyle: ButtonStyle {
     var selected = false
     var radius: CGFloat = 14
@@ -39,6 +51,36 @@ struct TileStyle: ButtonStyle {
                                                                              lineWidth: focused ? 3 : 1))
                 .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.025 : 1)
                 .animation(.easeOut(duration: 0.14), value: focused)
+        }
+    }
+}
+
+private struct OpenTVMenuKey: EnvironmentKey {
+    static let defaultValue: () -> Void = {}
+}
+
+extension EnvironmentValues {
+    var openTVMenu: () -> Void {
+        get { self[OpenTVMenuKey.self] }
+        set { self[OpenTVMenuKey.self] = newValue }
+    }
+}
+
+struct NavigationHeading: View {
+    let title: String
+    @Environment(\.openTVMenu) private var openMenu
+
+    var body: some View {
+        HStack(spacing: 20) {
+            Button(action: openMenu) {
+                Image(systemName: "sidebar.left")
+                    .font(.system(size: 24, weight: .medium))
+                    .frame(width: 56, height: 52)
+            }
+            .buttonStyle(TileStyle(radius: 18, quiet: true))
+            .cinemaGlass(radius: 18)
+            .accessibilityLabel("打开导航")
+            TVHeading(title: title)
         }
     }
 }

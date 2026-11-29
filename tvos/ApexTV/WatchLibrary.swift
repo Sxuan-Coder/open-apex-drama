@@ -231,7 +231,7 @@ struct ShelfView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             HStack {
-                TVHeading(title: "我的片库")
+                NavigationHeading(title: "我的片库")
                 Spacer()
                 Button { managing.toggle() } label: { Pill(title: managing ? "完成" : "管理", icon: managing ? "checkmark" : "pencil") }
                 NavigationLink { SyncView() } label: { Pill(title: "同步设置", icon: "arrow.triangle.2.circlepath") }
