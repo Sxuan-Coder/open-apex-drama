@@ -231,15 +231,18 @@ struct ShelfView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             HStack {
-                NavigationHeading(title: "我的片库")
+                TVHeading(title: "我的片库")
                 Spacer()
                 Button { managing.toggle() } label: { Pill(title: managing ? "完成" : "管理", icon: managing ? "checkmark" : "pencil") }
                 NavigationLink { SyncView() } label: { Pill(title: "同步设置", icon: "arrow.triangle.2.circlepath") }
             }.buttonStyle(TileStyle())
+            .focusSection()
             HStack {
                 Button { history = true } label: { Pill(title: "观看历史", icon: "clock") }.buttonStyle(TileStyle(selected: history))
                 Button { history = false } label: { Pill(title: "我的收藏", icon: "star") }.buttonStyle(TileStyle(selected: !history))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .focusSection()
             let entries = history ? library.document.history : library.document.favorites
             if entries.isEmpty {
                 VStack(spacing: 22) {
@@ -280,39 +283,77 @@ private struct SyncView: View {
     @State private var busy = false
     @EnvironmentObject private var library: WatchLibrary
     var body: some View {
-        ScrollView {
-        HStack(alignment: .top, spacing: 60) {
-            VStack(alignment: .leading, spacing: 22) {
-                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 64)).foregroundStyle(Cinema.accent)
+        VStack(alignment: .leading, spacing: 24) {
+            HStack {
                 TVHeading(title: "同步设置")
-                Text("使用和手机相同的 WebDAV 目录，即可同步收藏与观看进度。").font(.title3).foregroundStyle(.secondary)
-            }.frame(width: 420, alignment: .leading)
-            VStack(alignment: .leading, spacing: 20) {
-            Text("WebDAV 账户").font(.title3.bold())
-            TextField("WebDAV 目录地址", text: $directory).textInputAutocapitalization(.never)
-            TextField("用户名", text: $user).textInputAutocapitalization(.never)
-            SecureField("密码", text: $password)
-            Divider().padding(.vertical, 6)
-            Text("个人偏好").font(.title3.bold())
-            TextField("昵称", text: Binding(get: { nickname }, set: { nickname = $0; library.settingsChanged() }))
-            Picker("同步方式", selection: $mode) {
-                ForEach(["手动", "每天", "改动后"], id: \.self) { Text($0) }
-            }
-            Button(busy ? "正在同步" : "同步收藏与观看记录") {
-                busy = true
-                Task {
-                    defer { busy = false }
-                    do {
-                        try await library.sync(directory: directory, user: user, password: password)
-                        try DavPassword.save(password, directory, user)
-                        message = "同步完成"
+                Spacer()
+                TVAction(title: busy ? "正在同步" : "同步收藏与观看记录", icon: "arrow.triangle.2.circlepath") {
+                    busy = true
+                    Task {
+                        defer { busy = false }
+                        do {
+                            try await library.sync(directory: directory, user: user, password: password)
+                            try DavPassword.save(password, directory, user)
+                            message = "同步完成"
+                        }
+                        catch { message = error.localizedDescription }
                     }
-                    catch { message = error.localizedDescription }
+                }.disabled(busy)
+            }
+            .focusSection()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    Text("使用和手机相同的 WebDAV 目录，即可同步收藏与观看进度。")
+                        .font(.system(size: 24)).foregroundStyle(.secondary)
+
+                    Text("WebDAV 账户").font(.title3.bold())
+                    HStack(alignment: .top, spacing: 24) {
+                        field("目录地址") {
+                            TextField("WebDAV 目录地址", text: $directory)
+                                .textInputAutocapitalization(.never)
+                        }
+                        field("用户名") { TextField("用户名", text: $user) }
+                        field("密码") { SecureField("密码", text: $password) }
+                    }
+                    .focusSection()
+
+                    Text("个人偏好").font(.title3.bold())
+                    HStack(alignment: .top, spacing: 24) {
+                        field("昵称") {
+                            TextField("昵称", text: Binding(get: { nickname }, set: { nickname = $0; library.settingsChanged() }))
+                        }
+                        field("同步方式") {
+                            HStack(spacing: 12) {
+                                ForEach(["手动", "每天", "改动后"], id: \.self) { option in
+                                    Button { mode = option } label: {
+                                        Pill(title: option, icon: mode == option ? "checkmark" : nil)
+                                    }
+                                    .buttonStyle(TileStyle(selected: mode == option))
+                                    .accessibilityAddTraits(mode == option ? .isSelected : [])
+                                }
+                            }
+                        }
+                        Spacer().frame(maxWidth: .infinity)
+                    }
+                    .focusSection()
+
+                    let status = message.isEmpty ? library.syncStatus : message
+                    if !status.isEmpty { Text(status).font(.system(size: 24)).foregroundStyle(.secondary) }
                 }
-            }.disabled(busy)
-            Text(message.isEmpty ? library.syncStatus : message)
-            }.padding(38).background(Cinema.panel, in: RoundedRectangle(cornerRadius: 22))
-        }.padding(24)
-        }.modifier(CinemaSurface()).task(id: directory + "\n" + user) { password = DavPassword.read(directory, user) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+            }
+        }
+        .modifier(CinemaSurface())
+        .task(id: directory + "\n" + user) { password = DavPassword.read(directory, user) }
+    }
+
+    private func field<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.system(size: 22)).foregroundStyle(.secondary)
+            content().font(.system(size: 26))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

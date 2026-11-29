@@ -9,14 +9,19 @@ private enum PlayerPanel: String {
     case speed = "播放倍速", quality = "清晰度", episodes = "选集", timer = "定时关闭", comments = "弹幕设置", share = "分享"
 }
 
+private struct TimelineButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
 struct EpisodePlayer: View {
-    private static let accent = Color(red: 1, green: 59 / 255, blue: 92 / 255)
+    @ScaledMetric(relativeTo: .body) private var controlSize: CGFloat = 28
+    @ScaledMetric(relativeTo: .subheadline) private var detailSize: CGFloat = 26
+
     @Environment(\.dismiss) private var dismiss
     @State private var panel: PlayerPanel?
     @State private var idle = UUID()
     @State private var seeking: Double?
     @State private var seek: PlayerSeek?
-    @State private var muted = false
     @FocusState private var focus: String?
     private let nextSeries: (() -> Void)?
     let series: Series
@@ -32,7 +37,6 @@ struct EpisodePlayer: View {
     @State private var startPosition = 0.0
     @State private var lastSave = Date.distantPast
     @State private var ready = false
-    @State private var locked = false
     @State private var controls = true
     @State private var paused = false
     @State private var stopped = false
@@ -59,7 +63,7 @@ struct EpisodePlayer: View {
         ZStack {
             Color.black
             if stopped {
-                Button("重新播放") { change(episode, resume: false) }
+                Button { change(episode, resume: false) } label: { Pill(title: "重新播放", icon: "play.fill") }.buttonStyle(TileStyle())
             } else if let candidate = candidates.first {
                 let token = streamID
                 ZStack {
@@ -81,22 +85,21 @@ struct EpisodePlayer: View {
                         candidates.removeFirst()
                         if candidates.isEmpty { error = "所有播放地址均未能打开" }
                     }, controls: {
-                        if locked { locked = false; reveal() } else if controls { hide() } else { reveal() }
-                    }, togglePause: { paused.toggle(); reveal() }, muted: muted, seek: seek, locked: locked)
+                        if controls { hide() } else { reveal() }
+                    }, togglePause: { paused.toggle(); reveal() }, seek: seek)
                     .id(streamID)
-                    .disabled(panel != nil || controls || locked)
-                    if danmaku { overlay.allowsHitTesting(false) }
+                    .disabled(panel != nil || controls)
+                    if danmaku {
+                        overlay
+                            .padding(.top, controls ? 200 : 0)
+                            .padding(.bottom, controls ? 208 : 0)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                 }
-                if controls && panel == nil && !locked { chrome }
-                if locked {
-                    HStack {
-                        control("解锁", "lock.fill") { locked = false; reveal() }
-                        Spacer()
-                    }.padding(.horizontal, 72)
-                }
-                if let panel { drawer(panel) }
+                if controls { chrome }
             } else if !error.isEmpty {
-                VStack { Text(error); Button("重新获取播放地址") { request = UUID() } }
+                VStack { Text(error); Button { request = UUID() } label: { Pill(title: "重新获取播放地址", icon: "arrow.clockwise") }.buttonStyle(TileStyle()) }
             } else { ProgressView("正在获取第 \(episode.number) 集") }
         }
         .ignoresSafeArea()
@@ -104,13 +107,12 @@ struct EpisodePlayer: View {
         .onExitCommand {
             if panel != nil { closePanel() }
             else if seeking != nil { seeking = nil; idle = UUID() }
-            else if locked { locked = false; reveal() }
             else { dismiss() }
         }
         .onChange(of: focus) { _ in idle = UUID() }
-        .onChange(of: ready) { if $0 && controls { reveal() } }
+        .onChange(of: ready) { if $0 && controls && panel == nil { idle = UUID(); if focus == nil { reveal() } } }
         .task(id: idle) {
-            guard ready, controls, !paused, !locked, panel == nil, seeking == nil else { return }
+            guard ready, controls, panel == nil, seeking == nil else { return }
             do {
                 try await Task.sleep(nanoseconds: 3_000_000_000)
                 try Task.checkCancellation()
@@ -175,8 +177,13 @@ struct EpisodePlayer: View {
     }
 
     private func hide() {
+        panel = nil
         controls = false
         focus = nil
+    }
+
+    private func togglePanel(_ target: PlayerPanel) {
+        if panel == target { closePanel() } else { panel = target }
     }
 
     private func closePanel() {
@@ -187,49 +194,63 @@ struct EpisodePlayer: View {
     }
 
     private func control(_ title: String, _ icon: String, key: String? = nil,
-                         active: Bool = false, action: @escaping () -> Void) -> some View {
+                         active: Bool = false, rail: Bool = false, action: @escaping () -> Void) -> some View {
         let id = key ?? title
         return Button {
             idle = UUID()
             action()
         } label: {
-            VStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 28, weight: .medium))
-                Text(title).font(.system(size: 19, weight: .medium)).lineLimit(1)
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .frame(width: rail ? 36 : nil)
+                Text(title).lineLimit(1)
             }
-            .frame(minWidth: 76, minHeight: 69)
-            .foregroundStyle(focus == id ? Color.black : active ? Self.accent : .white)
-            .padding(.horizontal, 5)
-        }.buttonStyle(TileStyle(selected: active)).focused($focus, equals: id)
+            .font(.system(size: controlSize, weight: .semibold))
+            .frame(width: rail ? 164 : nil, alignment: .leading)
+            .padding(.horizontal, 20)
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(minHeight: 64)
+        }
+        .buttonStyle(TileStyle(selected: active))
+        .focused($focus, equals: id)
     }
 
     private var chrome: some View {
         ZStack {
-            LinearGradient(colors: [.black.opacity(0.76), .clear, .black.opacity(0.88)],
+            LinearGradient(colors: [.black.opacity(0.54), .clear, .clear, .black.opacity(0.72)],
                            startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    control("返回", "chevron.left") { dismiss() }
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(series.title).font(.title3.bold()).lineLimit(1)
-                        Text("第 \(episode.number) 集" + (candidates.first.map { $0.height > 0 ? "   ·   \($0.height)p" : "" } ?? ""))
-                            .font(.caption).foregroundStyle(.secondary)
+                if let panel {
+                    drawer(panel)
+                        .id(panel)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                } else {
+                    HStack {
+                        control("返回", "chevron.left") { dismiss() }
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(series.title).font(.title2.weight(.semibold)).lineLimit(2)
+                            Text("第 \(episode.number) 集" + (candidates.first.map { $0.height > 0 ? "  ·  \($0.height)p" : "" } ?? ""))
+                                .font(.system(size: detailSize, weight: .medium)).foregroundStyle(.white.opacity(0.86))
+                        }
+                        Spacer()
+                        if let nextSeries { control("换一部", "shuffle", action: nextSeries) }
+                        control(sleep == 0 ? "定时关闭" : sleep == -1 ? "本集后关闭" : "\(sleep) 分钟", "moon.zzz", key: PlayerPanel.timer.rawValue) { panel = .timer }
                     }
-                    Spacer()
-                    if let nextSeries { control("换一部", "shuffle", action: nextSeries) }
-                    control(sleep == 0 ? "定时关闭" : sleep == -1 ? "本集后关闭" : "\(sleep) 分钟", "moon.zzz", key: PlayerPanel.timer.rawValue) { panel = .timer }
+                    HStack(alignment: .center) {
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 16) {
+                            control("弹幕", danmaku ? "captions.bubble.fill" : "captions.bubble",
+                                    key: PlayerPanel.comments.rawValue, rail: true) { panel = .comments }
+                                .accessibilityValue(danmaku ? "已开启" : "已关闭")
+                            let favorite = library.document.favorites.contains { $0.id == series.id }
+                            control(favorite ? "已收藏" : "收藏", favorite ? "star.fill" : "star", key: "收藏", rail: true) {
+                                library.toggle(series)
+                            }
+                            .accessibilityValue(favorite ? "已收藏" : "未收藏")
+                            control("分享", "qrcode", rail: true) { panel = .share }
+                        }
+                    }.frame(maxHeight: .infinity)
                 }
-                HStack(alignment: .center) {
-                    control("锁定", "lock.open") { locked = true; hide(); focus = "解锁" }
-                    Spacer()
-                    VStack(spacing: 12) {
-                        control(danmaku ? "弹幕开" : "弹幕关", "captions.bubble", key: "弹幕", active: danmaku) { danmaku.toggle() }
-                        control("弹幕设置", "slider.horizontal.3") { panel = .comments }
-                        let favorite = library.document.favorites.contains { $0.id == series.id }
-                        control(favorite ? "已收藏" : "收藏", favorite ? "star.fill" : "star", key: "收藏", active: favorite) { library.toggle(series) }
-                        control("分享", "square.and.arrow.up") { panel = .share }
-                    }
-                }.frame(maxHeight: .infinity)
                 VStack(spacing: 8) {
                     timeline
                     HStack(spacing: 16) {
@@ -239,14 +260,12 @@ struct EpisodePlayer: View {
                         control(paused ? "播放" : "暂停", paused ? "play.fill" : "pause.fill", key: "播放") { paused.toggle() }
                         control("下一集", "forward.end.fill") { advance() }
                             .disabled(!items.contains { $0.number > episode.number && $0.playable != false })
-                        control(muted ? "取消静音" : "静音", muted ? "speaker.slash.fill" : "speaker.wave.2", key: "音量") { muted.toggle() }
                         Spacer()
-                        control("\(rate.formatted())×", "speedometer", key: PlayerPanel.speed.rawValue) { panel = .speed }
-                        control("清晰度", "tv") { panel = .quality }
-                        control("选集", "square.grid.3x3") { panel = .episodes }
-                        control("收起", "chevron.down") { hide() }
+                        control("\(rate.formatted())×", "speedometer", key: PlayerPanel.speed.rawValue, active: panel == .speed) { togglePanel(.speed) }
+                        control("清晰度", "tv", active: panel == .quality) { togglePanel(.quality) }
+                        control("选集", "square.grid.3x3", active: panel == .episodes) { togglePanel(.episodes) }
                     }
-                }.padding(18).cinemaGlass(radius: 28)
+                }.padding(.vertical, 6)
             }.padding(.horizontal, 76).padding(.vertical, 48)
         }.foregroundStyle(.white)
         .onPlayPauseCommand { paused.toggle(); idle = UUID() }
@@ -259,6 +278,9 @@ struct EpisodePlayer: View {
     }
 
     private var timeline: some View {
+        let highlighted = focus == "进度"
+        let thumb: CGFloat = highlighted ? 22 : 12
+        let trackHeight: CGFloat = highlighted ? 8 : 5
         let shown = seeking ?? position
         let track = Button {
             if let seeking { seek = PlayerSeek(seconds: seeking); self.seeking = nil }
@@ -270,17 +292,20 @@ struct EpisodePlayer: View {
                 GeometryReader { geo in
                     let width = geo.size.width * min(1, max(0, shown / max(1, duration)))
                     ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.32))
-                        Capsule().fill(Self.accent).frame(width: width)
-                        Circle().fill(.white).frame(width: 15, height: 15).offset(x: max(0, width - 8))
-                    }.frame(height: 6).frame(maxHeight: .infinity)
+                        Capsule().fill(.white.opacity(0.32)).frame(height: trackHeight)
+                        Capsule().fill(.white).frame(width: width, height: trackHeight)
+                        Circle().fill(.white).frame(width: thumb, height: thumb)
+                            .shadow(color: .black.opacity(0.65), radius: 3)
+                            .offset(x: max(0, min(width - thumb / 2, geo.size.width - thumb)))
+                    }.frame(width: geo.size.width, height: thumb, alignment: .leading).frame(maxHeight: .infinity)
                 }
                 Text(clock(duration))
-            }.font(.system(size: 22).monospacedDigit()).padding(.horizontal, 14).frame(height: 48)
-                .background(focus == "进度" ? .white.opacity(0.22) : .clear, in: Capsule())
-        }.buttonStyle(.plain).focused($focus, equals: "进度").disabled(duration <= 0)
+            }.font(.system(size: detailSize, weight: .medium).monospacedDigit()).padding(.horizontal, 14).frame(height: 48)
+                .shadow(color: .black.opacity(0.7), radius: 2)
+                .contentShape(Rectangle())
+        }.buttonStyle(TimelineButtonStyle()).focused($focus, equals: "进度").disabled(duration <= 0)
         return VStack(alignment: .leading, spacing: 0) {
-            if focus == "进度" { Text(seeking == nil ? "按下选择键调整进度" : "左右调整 10 秒，再按选择键跳转").font(.caption) }
+            if focus == "进度" { Text(seeking == nil ? "按下选择键调整进度" : "左右调整 10 秒，再按选择键跳转").font(.system(size: detailSize, weight: .medium)) }
             track.onMoveCommand { direction in
                 idle = UUID()
                 switch direction {
@@ -288,7 +313,7 @@ struct EpisodePlayer: View {
                     seeking = min(duration, max(0, shown + (direction == .right ? 10 : -10)))
                 case .up:
                     seeking = nil
-                    focus = "锁定"
+                    focus = panel == .comments ? "弹幕开关" : (panel == nil ? "分享" : "关闭")
                 case .down:
                     seeking = nil
                     focus = "播放"
@@ -299,67 +324,115 @@ struct EpisodePlayer: View {
     }
 
     private func drawer(_ selection: PlayerPanel) -> some View {
-        HStack {
-            Spacer()
-            VStack(alignment: .leading, spacing: 28) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(series.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        Text(selection.rawValue).font(.title2.bold())
-                    }
-                    Spacer()
-                    control("关闭", "xmark") { closePanel() }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(selection.rawValue).font(.title3.weight(.semibold))
+                Spacer()
+                Button(action: closePanel) {
+                    Label("关闭", systemImage: "xmark")
+                        .font(.system(size: detailSize, weight: .medium))
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: Cinema.optionHeight)
                 }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        switch selection {
-                        case .episodes:
-                            ScrollViewReader { proxy in
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104))], spacing: 20) {
-                                    ForEach(items) { item in
-                                        Button { closePanel(); change(item, resume: true) } label: { Text("\(item.number)").padding(14).frame(maxWidth: .infinity) }
-                                            .buttonStyle(TileStyle(selected: episode.id == item.id))
-                                            .disabled(item.playable == false).id(item.id)
-                                    }
-                                }.padding(12).onAppear { proxy.scrollTo(episode.id, anchor: .center) }
-                            }
-                        case .speed:
-                            ForEach([0.5, 0.75, 1, 1.25, 1.5, 2, 3], id: \.self) { value in
-                                choice("\(value.formatted())×", selected: rate == value) {
-                                    rate = value; library.settingsChanged(); closePanel()
-                                }
-                            }
-                        case .quality:
-                            ForEach([0] + Array(Set(model?.candidates.map(\.height).filter { $0 > 0 } ?? [])).sorted(by: >), id: \.self) { value in
-                                choice(value == 0 ? "自动" : "\(value)p", selected: height == value) {
-                                    closePanel()
-                                    if height != value, let model { height = value; startPosition = position; open(model) }
-                                }
-                            }
-                        case .timer:
-                            ForEach([0, -1, 15, 30, 60, 90], id: \.self) { minutes in
-                                choice(minutes == 0 ? "关闭" : minutes == -1 ? "播完本集" : "\(minutes) 分钟", selected: sleep == minutes) {
-                                    sleep = minutes
-                                    deadline = minutes > 0 ? Date().addingTimeInterval(Double(minutes * 60)) : nil
-                                    closePanel()
-                                }
-                            }
-                        case .comments:
-                            Toggle("显示弹幕", isOn: $danmaku)
-                            Picker("位置", selection: $mode) { ForEach(["滚动", "顶部", "底部"], id: \.self) { Text($0) } }
-                            Picker("字号", selection: $textSize) { ForEach([24.0, 32, 42], id: \.self) { Text("\(Int($0))") } }
-                            Picker("速度", selection: $displaySeconds) { Text("快").tag(3.0); Text("标准").tag(5.0); Text("慢").tag(8.0) }
-                        case .share: ShareView(title: series.title)
+                .buttonStyle(TileStyle())
+                .focused($focus, equals: "关闭")
+            }
+            ViewThatFits(in: .vertical) {
+                panelOptions(selection).fixedSize(horizontal: false, vertical: true)
+                ScrollView { panelOptions(selection) }
+            }
+        }
+        .padding(24)
+        .frame(width: selection == .episodes ? 640 : (selection == .comments ? 560 : 490))
+        .cinemaGlass(radius: 24)
+        .focusSection()
+        .onAppear { focus = selection == .comments ? "弹幕开关" : "关闭" }
+        .onExitCommand { closePanel() }
+    }
+
+    private func panelOptions(_ selection: PlayerPanel) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            switch selection {
+            case .episodes:
+                ScrollViewReader { proxy in
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104))], spacing: 20) {
+                        ForEach(items) { item in
+                            Button { closePanel(); change(item, resume: true) } label: { EpisodeNumberLabel(number: item.number) }
+                                .buttonStyle(TileStyle(selected: episode.id == item.id))
+                                .disabled(item.playable == false).id(item.id)
                         }
-                    }.padding(16)
+                    }.padding(12).onAppear { proxy.scrollTo(episode.id, anchor: .center) }
                 }
-            }.padding(38).frame(width: 584).cinemaGlass(radius: 24).padding(24)
-        }.onAppear { focus = "关闭" }
+            case .speed:
+                ForEach([0.5, 0.75, 1, 1.25, 1.5, 2, 3], id: \.self) { value in
+                    choice("\(value.formatted())×", selected: rate == value) {
+                        rate = value; library.settingsChanged(); closePanel()
+                    }
+                }
+            case .quality:
+                ForEach([0] + Array(Set(model?.candidates.map(\.height).filter { $0 > 0 } ?? [])).sorted(by: >), id: \.self) { value in
+                    choice(value == 0 ? "自动" : "\(value)p", selected: height == value) {
+                        closePanel()
+                        if height != value, let model { height = value; startPosition = position; open(model) }
+                    }
+                }
+            case .timer:
+                ForEach([0, -1, 15, 30, 60, 90], id: \.self) { minutes in
+                    choice(minutes == 0 ? "关闭" : minutes == -1 ? "播完本集" : "\(minutes) 分钟", selected: sleep == minutes) {
+                        sleep = minutes
+                        deadline = minutes > 0 ? Date().addingTimeInterval(Double(minutes * 60)) : nil
+                        closePanel()
+                    }
+                }
+            case .comments:
+                Button { danmaku.toggle() } label: {
+                    HStack {
+                        Label("显示弹幕", systemImage: "captions.bubble")
+                        Spacer()
+                        Text(danmaku ? "已开启" : "已关闭")
+                    }
+                    .font(.system(size: detailSize, weight: .medium))
+                    .padding(.horizontal, 16).frame(minHeight: Cinema.optionHeight)
+                }
+                .buttonStyle(TileStyle(selected: danmaku))
+                .focused($focus, equals: "弹幕开关")
+                commentSetting("位置", ["滚动", "顶部", "底部"], selection: $mode) { $0 }
+                commentSetting("字号", [24, 32, 42], selection: $textSize) { String(Int($0)) }
+                commentSetting("时长", [3, 5, 8], selection: $displaySeconds) { "\(Int($0)) 秒" }
+            case .share: ShareView(title: series.title)
+            }
+        }
+        .font(.body.weight(.medium))
+        .padding(selection == .comments ? 0 : 16)
+    }
+
+    private func commentSetting<Value: Hashable>(_ title: String, _ values: [Value], selection: Binding<Value>,
+                                                  label: @escaping (Value) -> String) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(.system(size: detailSize)).frame(width: 76, alignment: .leading)
+            ForEach(values, id: \.self) { value in
+                let name = label(value)
+                let key = title + name
+                let current = selection.wrappedValue == value
+                Button { selection.wrappedValue = value } label: {
+                    HStack(spacing: 4) {
+                        if current { Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)) }
+                        Text(name).monospacedDigit()
+                    }
+                    .font(.system(size: detailSize, weight: .medium))
+                    .frame(maxWidth: .infinity, minHeight: Cinema.optionHeight)
+                }
+                .buttonStyle(TileStyle(selected: current))
+                .focused($focus, equals: key)
+                .accessibilityLabel(title + "，" + name)
+                .accessibilityAddTraits(current ? .isSelected : [])
+            }
+        }
     }
 
     private func choice(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack { Text(title); Spacer(); if selected { Image(systemName: "checkmark").foregroundStyle(Self.accent) } }.padding(18)
+            HStack { Text(title); Spacer(); if selected { Image(systemName: "checkmark") } }.font(.system(size: detailSize, weight: .medium)).padding(.horizontal, 16).frame(minHeight: Cinema.optionHeight)
         }.buttonStyle(TileStyle(selected: selected))
     }
 

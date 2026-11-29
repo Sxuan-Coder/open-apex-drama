@@ -15,16 +15,14 @@ struct MPVPlayer: UIViewControllerRepresentable {
     let failed: () -> Void
     let controls: () -> Void
     let togglePause: () -> Void
-    let muted: Bool
     let seek: PlayerSeek?
-    let locked: Bool
 
     func makeUIViewController(context: Context) -> MPVController {
         MPVController(source: self)
     }
 
     func updateUIViewController(_ controller: MPVController, context: Context) {
-        controller.update(speed: speed, paused: paused, locked: locked, muted: muted, seek: seek)
+        controller.update(speed: speed, paused: paused, seek: seek)
     }
 
     static func dismantleUIViewController(_ controller: MPVController, coordinator: ()) {
@@ -62,9 +60,7 @@ final class MPVController: UIViewController {
     private var loaded = false
     private var speed: Double
     private var paused: Bool
-    private var muted = false
     private var lastSeek: UUID?
-    private var locked = false
     private var hold: Timer?
     private var accelerating = false
 
@@ -72,7 +68,6 @@ final class MPVController: UIViewController {
         self.source = source
         speed = source.speed
         paused = source.paused
-        muted = source.muted
         lastSeek = source.seek?.id
         failed = source.failed
         super.init(nibName: nil, bundle: nil)
@@ -99,7 +94,6 @@ final class MPVController: UIViewController {
               mpv_set_option_string(mpv, "keep-open", "no") >= 0,
               source.key.map({ mpv_set_option_string(mpv, "demuxer-lavf-o", "decryption_key=" + $0) >= 0 }) ?? true,
               mpv_initialize(mpv) >= 0 else { fail(); return }
-        mpv_set_property_string(mpv, "mute", muted ? "yes" : "no")
         mpv_set_property_string(mpv, "start", String(source.position))
         mpv_set_property_string(mpv, "speed", String(speed))
         mpv_set_property_string(mpv, "pause", paused ? "yes" : "no")
@@ -115,10 +109,8 @@ final class MPVController: UIViewController {
         }
     }
 
-    func update(speed: Double, paused: Bool, locked: Bool, muted: Bool, seek: PlayerSeek?) {
-        self.locked = locked
+    func update(speed: Double, paused: Bool, seek: PlayerSeek?) {
         if let handle {
-            if self.muted != muted { mpv_set_property_string(handle, "mute", muted ? "yes" : "no") }
             if let seek, seek.id != lastSeek {
                 mpv_command_string(handle, "seek \(seek.seconds) absolute+exact")
                 lastSeek = seek.id
@@ -126,13 +118,12 @@ final class MPVController: UIViewController {
             if self.speed != speed && !accelerating { mpv_set_property_string(handle, "speed", String(speed)) }
             if self.paused != paused { mpv_set_property_string(handle, "pause", paused ? "yes" : "no") }
         }
-        self.muted = muted
         self.speed = speed
         self.paused = paused
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        if !locked, presses.contains(where: { $0.type == .select }) {
+        if presses.contains(where: { $0.type == .select }) {
             hold = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, let handle = self.handle else { return }
@@ -185,7 +176,6 @@ final class MPVController: UIViewController {
             return
         }
         if press.type == .select && endHold() { return }
-        if locked && [.leftArrow, .rightArrow, .playPause].contains(press.type) { return }
         switch press.type {
         case .playPause: source.togglePause()
         case .select: source.controls()

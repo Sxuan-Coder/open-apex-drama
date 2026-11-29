@@ -31,7 +31,6 @@ private enum Destination: String, CaseIterable {
 private struct MainMenu: View {
     @State private var selection = Destination.home
     @State private var showingMenu = false
-    @FocusState private var focusedChannel: String?
     @FocusState private var menuFocus: Destination?
     @Namespace private var navigationScope
     @Environment(\.resetFocus) private var resetFocus
@@ -46,7 +45,7 @@ private struct MainMenu: View {
         ZStack(alignment: .leading) {
             VStack {
                 switch selection {
-                case .home: LibraryView(focusedChannel: $focusedChannel)
+                case .home: LibraryView()
                 case .feed: FeedView()
                 case .categories: CategoryView()
                 case .ranking: RankView()
@@ -55,10 +54,7 @@ private struct MainMenu: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .environment(\.openTVMenu, { showingMenu = true })
-            .onMoveCommand(perform: focusedChannel == nil || focusedChannel == LibraryView.channels.first ? { direction in
-                if direction == .left { showingMenu = true }
-            } : nil)
+            .onExitCommand { showingMenu = true }
             .prefersDefaultFocus(!showingMenu, in: navigationScope)
             .disabled(showingMenu)
             .accessibilityHidden(showingMenu)
@@ -66,18 +62,23 @@ private struct MainMenu: View {
             if showingMenu {
                 Color.black.opacity(0.28).ignoresSafeArea().allowsHitTesting(false)
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("ApexDrama", systemImage: "play.fill")
+                    MenuLabel(title: "ApexDrama", symbol: "play.fill")
                         .font(.system(size: 28, weight: .bold)).padding(16)
                     ForEach(Destination.allCases, id: \.self) { item in
                         Button {
                             selection = item
                             closeMenu()
                         } label: {
-                            Label(item.rawValue, systemImage: item.symbol)
+                            HStack {
+                                MenuLabel(title: item.rawValue, symbol: item.symbol)
+                                Spacer()
+                                if selection == item { Image(systemName: "checkmark") }
+                            }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(16).font(.system(size: 26, weight: .semibold))
                         }
-                        .buttonStyle(TileStyle(selected: selection == item, quiet: true))
+                        .buttonStyle(TileStyle(selected: selection == item, quiet: true, scalesOnFocus: false))
+                        .accessibilityAddTraits(selection == item ? .isSelected : [])
                         .focused($menuFocus, equals: item)
                     }
                 }
@@ -95,9 +96,22 @@ private struct MainMenu: View {
     }
 }
 
+private struct MenuLabel: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol)
+                .frame(width: 36)
+                .accessibilityHidden(true)
+            Text(title)
+        }
+    }
+}
+
 struct LibraryView: View {
     static let channels = ["推荐", "短剧", "漫剧", "电影", "最近更新"]
-    let focusedChannel: FocusState<String?>.Binding
     @Namespace private var channelSelection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var channel = "推荐"
@@ -111,10 +125,11 @@ struct LibraryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
-                NavigationHeading(title: "首页")
+                TVHeading(title: "首页")
                 Spacer()
-                Button { refresh += 1 } label: { Pill(title: "换一换", icon: "arrow.clockwise") }.buttonStyle(TileStyle(quiet: true))
+                TVAction(title: "换一换", icon: "arrow.clockwise") { refresh += 1 }
             }
+            .focusSection()
             HStack(spacing: 4) {
                 ForEach(Self.channels, id: \.self) { item in
                     Button { channel = item } label: {
@@ -127,12 +142,13 @@ struct LibraryView: View {
                             }
                     }
                     .buttonStyle(TileStyle(radius: 44, quiet: true))
-                    .focused(focusedChannel, equals: item)
                     .accessibilityAddTraits(channel == item ? .isSelected : [])
                 }
             }
             .padding(6)
             .cinemaGlass(radius: 44)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .focusSection()
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: channel)
             if channel == "最近更新" {
                 ScrollViewReader { proxy in
@@ -161,18 +177,18 @@ struct SearchView: View {
     private func search() { submitted = query.trimmingCharacters(in: .whitespacesAndNewlines) }
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            NavigationHeading(title: "搜索")
+            TVHeading(title: "搜索")
             HStack(spacing: 18) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Cinema.accent)
                 TextField("按剧名搜索", text: $query).onSubmit(search)
-                Button("搜索", action: search)
-                if !submitted.isEmpty { Button("清除") { query = ""; submitted = "" } }
+                TVAction(title: "搜索", action: search)
+                if !submitted.isEmpty { TVAction(title: "清除") { query = ""; submitted = "" } }
             }
             if !query.isEmpty, query != submitted, !suggestions.isEmpty {
                 ScrollView(.horizontal) {
                     HStack {
                         ForEach(Array(suggestions.prefix(6).enumerated()), id: \.offset) { _, item in
-                            Button(item.text) { query = item.text; search() }
+                            TVAction(title: item.text) { query = item.text; search() }
                         }
                     }.padding()
                 }
@@ -198,7 +214,7 @@ struct CategoryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             HStack {
-                NavigationHeading(title: "分类")
+                TVHeading(title: "分类")
                 Spacer()
                 if !rows.isEmpty {
                 NavigationLink {
@@ -228,9 +244,9 @@ struct CategoryView: View {
             }
             let tags = rows.flatMap { row in row.options.filter { selected[row.key]?.contains($0.value) == true }.map(\.name) }
             if !tags.isEmpty {
-                HStack { Text(tags.joined(separator: "  ·  ")).lineLimit(1); Button("清除筛选") { selected = [:] } }
+                HStack { Text(tags.joined(separator: "  ·  ")).lineLimit(1); TVAction(title: "清除筛选") { selected = [:] } }
             }
-            if !error.isEmpty { Button("筛选加载失败，重试") { attempt += 1 } }
+            if !error.isEmpty { TVAction(title: "筛选加载失败，重试") { attempt += 1 } }
             SeriesGrid(operation: "filter", argument: (try? jsonArgument(selected.filter { !$0.value.isEmpty })) ?? "{}")
         }.task(id: attempt) {
             do { rows = try await Catalog.load([FilterRow].self, "filters"); error = "" }
@@ -248,7 +264,7 @@ struct RankView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             HStack {
-                NavigationHeading(title: label)
+                TVHeading(title: label)
                 Spacer()
                 Button { selecting = true } label: { Pill(title: "切换榜单", icon: "list.bullet") }
                     .buttonStyle(TileStyle()).disabled(groups.isEmpty)
@@ -333,7 +349,7 @@ struct EpisodesView: View {
                             Pill(title: saved ? "已收藏" : "收藏", icon: saved ? "star.fill" : "star")
                         }.buttonStyle(TileStyle(selected: saved))
                         NavigationLink { ShareView(title: series.title).frame(maxWidth: .infinity, maxHeight: .infinity).modifier(CinemaSurface()) } label: {
-                            Pill(title: "分享", icon: "square.and.arrow.up")
+                            Pill(title: "分享", icon: "qrcode")
                         }.buttonStyle(TileStyle())
                     }
                 }
@@ -372,13 +388,12 @@ struct EpisodesView: View {
                             }
                     }
                 }
-                if !error.isEmpty { Text(error); Button("重试") { attempt += 1 } }
+                if !error.isEmpty { Text(error); TVAction(title: "重试", icon: "arrow.clockwise") { attempt += 1 } }
                 else if items.isEmpty { ProgressView("正在加载剧集") }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 16)], spacing: 16) {
                     ForEach(Array(items.dropFirst(min(group * 50, items.count)).prefix(50))) { episode in
                         Button { playing = episode } label: {
-                            Text("\(episode.number)").font(.system(size: 30, weight: .semibold)).monospacedDigit()
-                                .padding(16).frame(maxWidth: .infinity)
+                            EpisodeNumberLabel(number: episode.number)
                         }.buttonStyle(TileStyle(selected: record?.lastEpisodeNumber == episode.number))
                             .disabled(episode.playable == false).accessibilityLabel("第 \(episode.number) 集")
                     }
@@ -406,20 +421,25 @@ struct EpisodesView: View {
 
 struct ShareView: View {
     let title: String
+    @State private var code: CGImage?
+
     var body: some View {
-        VStack(spacing: 30) {
-            Text(title).font(.title2.bold()).multilineTextAlignment(.center).lineLimit(2)
-            let filter = CIFilter.qrCodeGenerator()
-            let image: CGImage? = {
-                filter.message = Data("我在用 ApexDrama 看《\(title)》 · https://github.com/Sxuan-Coder/open-apex-drama".utf8)
-                guard let output = filter.outputImage else { return nil }
-                return CIContext().createCGImage(output, from: output.extent)
-            }()
-            if let image {
-                Image(decorative: image, scale: 1).interpolation(.none).resizable()
-                    .frame(width: 300, height: 300).padding(28).background(.white, in: RoundedRectangle(cornerRadius: 20))
+        VStack(spacing: 18) {
+            if let code {
+                Image(decorative: code, scale: 1).interpolation(.none).resizable()
+                    .frame(width: 264, height: 264)
+                    .padding(32)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 18))
             }
-            Label("手机扫码分享剧集", systemImage: "qrcode.viewfinder").font(.headline).foregroundStyle(.secondary)
+            Text(title).font(.headline).multilineTextAlignment(.center).lineLimit(2)
+            Text("用手机扫码获取剧名和项目链接")
+                .font(.subheadline).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .task(id: title) {
+            let filter = CIFilter.qrCodeGenerator()
+            filter.message = Data("我在用 ApexDrama 看《\(title)》 · https://github.com/Sxuan-Coder/open-apex-drama".utf8)
+            code = filter.outputImage.flatMap { CIContext().createCGImage($0, from: $0.extent) }
         }
     }
 }
@@ -436,7 +456,7 @@ struct FeedView: View {
     @State private var error = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
-            NavigationHeading(title: "看剧")
+            TVHeading(title: "看剧")
             if let current {
                 Spotlight(series: current, height: 530) {
                     HStack {
@@ -444,7 +464,10 @@ struct FeedView: View {
                         Button { attempt += 1 } label: { Pill(title: "换一部", icon: "shuffle") }
                     }.buttonStyle(TileStyle())
                 }
-            } else if error.isEmpty { ProgressView("正在加载推荐") }
+            } else if error.isEmpty {
+                ProgressView("正在加载推荐")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             if !error.isEmpty {
                 Text(error)
                 Button { attempt += 1 } label: { Pill(title: "换一部", icon: "shuffle") }.buttonStyle(TileStyle())
@@ -489,54 +512,108 @@ private struct CataloguePage: View {
     @State private var error: String?
     @State private var attempt = 0
 
+    private enum CatalogueFocus: Hashable {
+        case poster(String)
+        case more
+    }
+
+    @FocusState private var focus: CatalogueFocus?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var nextPoster: String?
+
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24) {
-                if operation == "discover", let featured = items.first {
-                    Spotlight(series: featured) {
-                        NavigationLink { EpisodesView(series: featured) } label: { Pill(title: "查看剧集", icon: "play.fill") }
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 24) {
+                    if operation == "discover", let featured = items.first {
+                        Spotlight(series: featured) {
+                            NavigationLink { EpisodesView(series: featured) } label: { Pill(title: "查看剧集", icon: "play.fill") }
+                                .buttonStyle(TileStyle())
+                        }
+                        if argument.isEmpty, let recent = library.document.history.first(where: { $0.progressSeconds > 0 && ($0.durationSeconds == 0 || $0.progressSeconds < $0.durationSeconds) }) {
+                            NavigationLink { EpisodesView(series: recent.series) } label: {
+                                HStack(spacing: 20) {
+                                    Image(systemName: "play.circle.fill").font(.title2)
+                                    Text("继续观看").font(.headline)
+                                    Text(recent.title).lineLimit(1)
+                                    Spacer()
+                                    Text("第 \(recent.lastEpisodeNumber) 集").font(.caption)
+                                    Image(systemName: "chevron.right")
+                                }.padding(18)
+                            }.buttonStyle(TileStyle())
+                        }
+                        Text("频道精选").font(.title3.bold())
+                    }
+                    LazyVGrid(columns: Cinema.columns, alignment: .leading, spacing: 32) {
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, series in
+                            NavigationLink { EpisodesView(series: series) } label: {
+                                PosterCard(series: series, rank: operation == "rank" ? (series.position.flatMap { $0 > 0 ? $0 : nil } ?? index + 1) : nil)
+                            }
                             .buttonStyle(TileStyle())
+                            .id(series.id)
+                            .focused($focus, equals: .poster(series.id))
+                        }
                     }
-                    if argument.isEmpty, let recent = library.document.history.first(where: { $0.progressSeconds > 0 && ($0.durationSeconds == 0 || $0.progressSeconds < $0.durationSeconds) }) {
-                        NavigationLink { EpisodesView(series: recent.series) } label: {
-                            HStack(spacing: 20) {
-                                Image(systemName: "play.circle.fill").font(.title2)
-                                Text("继续观看").font(.headline)
-                                Text(recent.title).lineLimit(1)
-                                Spacer()
-                                Text("第 \(recent.lastEpisodeNumber) 集").font(.caption)
-                                Image(systemName: "chevron.right")
-                            }.padding(18)
-                        }.buttonStyle(TileStyle())
+                }.padding(12)
+                if let error { Text(error) }
+                if (!items.isEmpty || error != nil || attempt > 0) && (!exhausted || nextPoster != nil) {
+                    Button {
+                        guard !busy, nextPoster == nil else { return }
+                        busy = true
+                        attempt += 1
+                    } label: {
+                        ZStack {
+                            Text(error == nil ? "加载更多" : "重试")
+                                .opacity(busy ? 0 : 1)
+                            if busy {
+                                HStack(spacing: 10) {
+                                    ProgressView().controlSize(.small).tint(focus == .more ? .black : .white)
+                                    Text("加载中")
+                                }
+                                .transition(.opacity)
+                            }
+                        }
+                        .font(.system(size: 26, weight: .semibold))
+                        .frame(minWidth: 184, minHeight: 58)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: busy)
                     }
-                    Text("频道精选").font(.title3.bold())
+                    .buttonStyle(TileStyle())
+                    .focused($focus, equals: .more)
+                    .frame(maxWidth: .infinity)
+                    .focusSection()
+                } else if !busy && items.isEmpty {
+                    Text("没有找到内容")
                 }
-                LazyVGrid(columns: Cinema.columns, alignment: .leading, spacing: 32) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, series in
-                        NavigationLink { EpisodesView(series: series) } label: {
-                            PosterCard(series: series, rank: operation == "rank" ? (series.position.flatMap { $0 > 0 ? $0 : nil } ?? index + 1) : nil)
-                        }.buttonStyle(TileStyle())
-                    }
-                }
-            }.padding(12)
-            if busy {
-                ProgressView("加载中")
-            } else if let error {
-                Text(error)
-                Button("重试") { busy = true; attempt += 1 }
-            } else if !exhausted {
-                Button("加载更多") { busy = true; attempt += 1 }
-            } else if items.isEmpty {
-                Text("没有找到内容")
             }
-        }.task(id: attempt) {
+            .overlay {
+                if busy && items.isEmpty && attempt == 0 {
+                    ProgressView("加载中")
+                }
+            }
+            .task(id: nextPoster) {
+                guard let target = nextPoster else { return }
+                let duration = 0.42
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: duration)) {
+                    reader.scrollTo(target, anchor: .center)
+                }
+                if !reduceMotion {
+                    try? await Task.sleep(for: .seconds(duration))
+                }
+                guard !Task.isCancelled, nextPoster == target else { return }
+                if focus == .more { focus = .poster(target) }
+                nextPoster = nil
+            }
+        }
+        .task(id: attempt) {
             guard busy else { return }
             do {
                 let page = try await Catalog.load(Page<Series>.self, operation, id: argument, cursor: cursor)
                 try Task.checkCancellation()
                 received(page)
                 var known = Set(items.map(\.id))
-                items += (page.items ?? []).filter { known.insert($0.id).inserted }
+                let added = (page.items ?? []).filter { known.insert($0.id).inserted }
+                if focus == .more { nextPoster = added.first?.id }
+                items += added
                 visited.insert(cursor)
                 exhausted = page.next.isEmpty || visited.contains(page.next)
                 cursor = page.next

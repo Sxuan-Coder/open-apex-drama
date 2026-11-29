@@ -5,6 +5,7 @@ enum Cinema {
     static let canvas = Color(red: 0.046, green: 0.047, blue: 0.066)
     static let panel = Color(red: 0.095, green: 0.095, blue: 0.12)
     static let line = Color.white.opacity(0.12)
+    static let optionHeight: CGFloat = 54
     static let columns = Array(repeating: GridItem(.flexible(), spacing: 34, alignment: .top), count: 5)
 }
 
@@ -33,14 +34,18 @@ struct TileStyle: ButtonStyle {
     var selected = false
     var radius: CGFloat = 14
     var quiet = false
+    var scalesOnFocus = true
     func makeBody(configuration: Configuration) -> some View {
-        Tile(configuration: configuration, selected: selected, radius: radius, quiet: quiet)
+        Tile(configuration: configuration, selected: selected, radius: radius, quiet: quiet, scalesOnFocus: scalesOnFocus)
     }
     private struct Tile: View {
         let configuration: ButtonStyle.Configuration
         let selected: Bool
         let radius: CGFloat
         let quiet: Bool
+        let scalesOnFocus: Bool
+        @Environment(\.accessibilityReduceMotion) var reduceMotion
+        @Environment(\.isEnabled) var enabled
         @Environment(\.isFocused) var focused
         var body: some View {
             configuration.label
@@ -49,38 +54,9 @@ struct TileStyle: ButtonStyle {
                             in: RoundedRectangle(cornerRadius: radius))
                 .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(focused ? .white : selected ? Cinema.accent : quiet ? .clear : Cinema.line,
                                                                              lineWidth: focused ? 3 : 1))
-                .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.025 : 1)
-                .animation(.easeOut(duration: 0.14), value: focused)
-        }
-    }
-}
-
-private struct OpenTVMenuKey: EnvironmentKey {
-    static let defaultValue: () -> Void = {}
-}
-
-extension EnvironmentValues {
-    var openTVMenu: () -> Void {
-        get { self[OpenTVMenuKey.self] }
-        set { self[OpenTVMenuKey.self] = newValue }
-    }
-}
-
-struct NavigationHeading: View {
-    let title: String
-    @Environment(\.openTVMenu) private var openMenu
-
-    var body: some View {
-        HStack(spacing: 20) {
-            Button(action: openMenu) {
-                Image(systemName: "sidebar.left")
-                    .font(.system(size: 24, weight: .medium))
-                    .frame(width: 56, height: 52)
-            }
-            .buttonStyle(TileStyle(radius: 18, quiet: true))
-            .cinemaGlass(radius: 18)
-            .accessibilityLabel("打开导航")
-            TVHeading(title: title)
+                .opacity(enabled ? 1 : 0.48)
+                .scaleEffect(scalesOnFocus ? (configuration.isPressed ? 0.98 : focused ? 1.025 : 1) : 1)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: focused)
         }
     }
 }
@@ -98,6 +74,27 @@ struct Pill: View {
             if let icon { Image(systemName: icon) }
             Text(title).lineLimit(1)
         }.font(.system(size: 26, weight: .semibold)).padding(.horizontal, 23).padding(.vertical, 13)
+    }
+}
+
+struct TVAction: View {
+    let title: String
+    var icon: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Pill(title: title, icon: icon) }
+            .buttonStyle(TileStyle())
+    }
+}
+
+struct EpisodeNumberLabel: View {
+    let number: Int
+
+    var body: some View {
+        Text("\(number)").font(.system(size: 28, weight: .semibold)).monospacedDigit()
+            .frame(maxWidth: .infinity, minHeight: Cinema.optionHeight)
+            .accessibilityLabel("第 \(number) 集")
     }
 }
 
@@ -130,7 +127,7 @@ struct PosterCard: View {
                     if let rank {
                         Text(String(format: "%02d", rank)).font(.system(size: 36, weight: .heavy, design: .rounded))
                             .monospacedDigit().padding(12).foregroundStyle(.white)
-                            .background(rank <= 3 ? Cinema.accent : .black.opacity(0.7), in: RoundedRectangle(cornerRadius: 10))
+                            .background(rank <= 3 ? Color(red: 0.55, green: 0.18, blue: 0.13) : .black.opacity(0.7), in: RoundedRectangle(cornerRadius: 10))
                             .padding(10)
                     }
                 }
@@ -143,7 +140,7 @@ struct PosterCard: View {
                     }.frame(height: 6) }
                 }
             VStack(alignment: .leading, spacing: 7) {
-                Text(series.title).font(.system(size: 27, weight: .semibold)).lineLimit(1)
+                Text(series.title).font(.system(size: 27, weight: .semibold)).lineLimit(2, reservesSpace: true)
                 if let caption = caption ?? series.episodeCount.flatMap({ $0 > 0 ? "共 \($0) 集" : nil }) {
                     Text(caption).font(.system(size: 22)).opacity(0.72).lineLimit(1)
                 }
@@ -165,7 +162,7 @@ struct Spotlight<Actions: View>: View {
                 }
                 LinearGradient(stops: [.init(color: Cinema.canvas, location: 0),
                                        .init(color: Cinema.canvas, location: 0.36),
-                                       .init(color: Cinema.canvas.opacity(0.83), location: 0.53),
+                                       .init(color: Cinema.canvas.opacity(0.88), location: 0.60),
                                        .init(color: .clear, location: 0.84)],
                                startPoint: .leading, endPoint: .trailing)
                 VStack(alignment: .leading, spacing: 14) {
