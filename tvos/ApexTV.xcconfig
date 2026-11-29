@@ -13,3 +13,4 @@ LIBRARY_SEARCH_PATHS = $(inherited) "$(SRCROOT)/.build/$(PLATFORM_NAME)/$(CURREN
 OTHER_LDFLAGS = $(inherited) -lApexSDK -framework Security -framework CoreFoundation -lresolv
 ENABLE_USER_SCRIPT_SANDBOXING = NO
 CODE_SIGN_STYLE = Automatic
+ASSETCATALOG_COMPILER_APPICON_NAME = TVBrand

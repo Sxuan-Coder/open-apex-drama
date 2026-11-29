@@ -1,0 +1,14 @@
+{
+  "layers": [
+    {
+      "filename": "Wordmark.imagestacklayer"
+    },
+    {
+      "filename": "Artwork.imagestacklayer"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}
