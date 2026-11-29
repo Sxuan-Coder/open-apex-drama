@@ -31,6 +31,7 @@ private enum Destination: String, CaseIterable {
 private struct MainMenu: View {
     @State private var selection = Destination.home
     @State private var showingMenu = false
+    @FocusState private var focusedChannel: String?
     @FocusState private var menuFocus: Destination?
     @Namespace private var navigationScope
     @Environment(\.resetFocus) private var resetFocus
@@ -45,7 +46,7 @@ private struct MainMenu: View {
         ZStack(alignment: .leading) {
             VStack {
                 switch selection {
-                case .home: LibraryView()
+                case .home: LibraryView(focusedChannel: $focusedChannel)
                 case .feed: FeedView()
                 case .categories: CategoryView()
                 case .ranking: RankView()
@@ -55,7 +56,9 @@ private struct MainMenu: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .environment(\.openTVMenu, { showingMenu = true })
-            .onMoveCommand { if $0 == .left { showingMenu = true } }
+            .onMoveCommand(perform: focusedChannel == nil || focusedChannel == LibraryView.channels.first ? { direction in
+                if direction == .left { showingMenu = true }
+            } : nil)
             .prefersDefaultFocus(!showingMenu, in: navigationScope)
             .disabled(showingMenu)
             .accessibilityHidden(showingMenu)
@@ -93,6 +96,8 @@ private struct MainMenu: View {
 }
 
 struct LibraryView: View {
+    static let channels = ["推荐", "短剧", "漫剧", "电影", "最近更新"]
+    let focusedChannel: FocusState<String?>.Binding
     @Namespace private var channelSelection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var channel = "推荐"
@@ -111,7 +116,7 @@ struct LibraryView: View {
                 Button { refresh += 1 } label: { Pill(title: "换一换", icon: "arrow.clockwise") }.buttonStyle(TileStyle(quiet: true))
             }
             HStack(spacing: 4) {
-                ForEach(["推荐", "短剧", "漫剧", "电影", "最近更新"], id: \.self) { item in
+                ForEach(Self.channels, id: \.self) { item in
                     Button { channel = item } label: {
                         Pill(title: item)
                             .background {
@@ -122,6 +127,7 @@ struct LibraryView: View {
                             }
                     }
                     .buttonStyle(TileStyle(radius: 44, quiet: true))
+                    .focused(focusedChannel, equals: item)
                     .accessibilityAddTraits(channel == item ? .isSelected : [])
                 }
             }
