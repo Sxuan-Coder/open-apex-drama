@@ -1,0 +1,29 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+  A00000000000000000000001 = {isa = PBXProject; buildConfigurationList = A00000000000000000000010; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = A00000000000000000000002; productRefGroup = A00000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000004); };
+  A00000000000000000000002 = {isa = PBXGroup; children = (A00000000000000000000005,A00000000000000000000003); sourceTree = "<group>"; };
+  A00000000000000000000003 = {isa = PBXGroup; name = Products; children = (A00000000000000000000006); sourceTree = "<group>"; };
+  A00000000000000000000004 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000011; buildPhases = (A00000000000000000000007,A00000000000000000000008); buildRules = (); dependencies = (); name = ApexTV; productName = ApexTV; productReference = A00000000000000000000006; productType = "com.apple.product-type.application"; };
+  A00000000000000000000005 = {isa = PBXGroup; path = ApexTV; children = (A0000000000000000000000A,A0000000000000000000000B,A0000000000000000000000C); sourceTree = "<group>"; };
+  A00000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = ApexTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+  A00000000000000000000007 = {isa = PBXShellScriptBuildPhase; name = "Build native content SDK"; buildActionMask = 2147483647; files = (); inputPaths = (); outputPaths = (); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/bash; shellScript = "set -eu\nexport PATH=\"/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin:$PATH\"\nfor arch in $ARCHS; do \"$SRCROOT/build-sdk.sh\" \"$PLATFORM_NAME\" \"$arch\"; done\n"; };
+  A00000000000000000000008 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A0000000000000000000000D,A0000000000000000000000E); runOnlyForDeploymentPostprocessing = 0; };
+  A0000000000000000000000A = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApexTV.swift; sourceTree = "<group>"; };
+  A0000000000000000000000B = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>"; };
+  A0000000000000000000000C = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Bridge.h; sourceTree = "<group>"; };
+  A0000000000000000000000D = {isa = PBXBuildFile; fileRef = A0000000000000000000000A; };
+  A0000000000000000000000E = {isa = PBXBuildFile; fileRef = A0000000000000000000000B; };
+  A00000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000012,A00000000000000000000013); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A00000000000000000000011 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000014,A00000000000000000000015); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A00000000000000000000012 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = appletvos;}; name = Debug; };
+  A00000000000000000000013 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = appletvos;}; name = Release; };
+  A00000000000000000000014 = {isa = XCBuildConfiguration; baseConfigurationReference = A00000000000000000000016; buildSettings = {ONLY_ACTIVE_ARCH = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone";}; name = Debug; };
+  A00000000000000000000015 = {isa = XCBuildConfiguration; baseConfigurationReference = A00000000000000000000016; buildSettings = {SWIFT_COMPILATION_MODE = wholemodule;}; name = Release; };
+  A00000000000000000000016 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = ApexTV.xcconfig; sourceTree = SOURCE_ROOT; };
+ };
+ rootObject = A00000000000000000000001;
+}

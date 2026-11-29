@@ -1,0 +1,32 @@
+name: Apple TV build
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tvos/**'
+      - 'pubspec.lock'
+      - '.github/workflows/tvos.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Build standalone Apple TV app
+        run: |
+          xcodebuild -project tvos/ApexTV.xcodeproj -scheme ApexTV -configuration Release \
+            -destination 'generic/platform=tvOS' -derivedDataPath "$RUNNER_TEMP/tv" \
+            CODE_SIGNING_ALLOWED=NO build
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/tv/Build/Products/Release-appletvos/ApexTV.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qry "$RUNNER_TEMP/ApexDrama-tvOS-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ApexDrama-tvOS-unsigned
+          path: ${{ runner.temp }}/ApexDrama-tvOS-unsigned.ipa

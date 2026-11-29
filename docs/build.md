@@ -95,3 +95,15 @@ APK 带 `v` 前缀，Windows 包不带。
   SIGSYS 直接闪退（[golang/go#77621](https://github.com/golang/go/issues/77621)）。
   上游 v0.4.0 的 `natives.tgz` 仍是 Go 1.26.0 构建，直接取用会复现该问题；重编后
   在 fork 提交并更新 `ref`（见 [issue #15](https://github.com/Sxuan-Coder/open-apex-drama/issues/15)）
+
+## Apple TV 独立客户端（tvOS 16+）
+
+用 Xcode 打开 `tvos/ApexTV.xcodeproj`，选择 ApexTV 和 Apple TV 设备或模拟器。
+Mac 需要 Xcode 的 tvOS 平台、Git 和 Go 1.26.3 或更高版本。首次构建会从主项目
+锁文件指定的 fork 提交编译对应 tvOS 架构的静态库，需能访问 GitHub。
+真机运行需在 Signing & Capabilities 中选择开发团队及可用的 Bundle Identifier。
+CI 的 Apple TV build 工作流可单独构建未签名 IPA，安装到设备前需签名。
+
+电视直接访问内容 SDK，支持推荐、搜索、分页选集和遥控器控制播放。AVPlayer
+按分辨率尝试兼容流和备用地址。目前仅支持未加密且 AVPlayer 可解码的媒体；
+仅有加密、DASH 或 bytevc2 流的分集会显示格式提示。
