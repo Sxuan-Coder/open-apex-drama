@@ -1,13 +1,15 @@
 import Foundation
 
-struct Series: Decodable, Identifiable, Hashable {
+struct Series: Codable, Identifiable, Hashable {
     let id: String
     let title: String
     let coverUrl: String?
     let episodeCount: Int?
+    var description: String? = nil
+    var isMultiSeason: Bool? = nil
 }
 
-struct Episode: Decodable, Identifiable {
+struct Episode: Codable, Identifiable, Hashable {
     let id: String
     let number: Int
     let title: String?
@@ -16,6 +18,7 @@ struct Episode: Decodable, Identifiable {
 
 struct Page<Item: Decodable>: Decodable {
     let items: [Item]?
+    var contents: [RankGroup]?
     let next: String
 }
 
@@ -37,6 +40,7 @@ struct MediaModel: Decodable {
     struct Candidate {
         let url: URL
         let key: String?
+        let height: Int
     }
 
     var candidates: [Candidate] {
@@ -59,7 +63,7 @@ struct MediaModel: Decodable {
                 guard let url = URL(string: address), let scheme = url.scheme?.lowercased(),
                       ["https", "http"].contains(scheme), url.host != nil,
                       seen.insert(url).inserted else { continue }
-                options.append(Candidate(url: url, key: key))
+                options.append(Candidate(url: url, key: key, height: stream.height ?? 0))
             }
         }
         return options
@@ -93,3 +97,35 @@ enum Catalog {
         return try decoder.decode(type, from: data)
     }
 }
+
+struct FilterRow: Decodable {
+    struct Option: Decodable { let name: String; let value: String }
+    let key: String
+    let name: String
+    let options: [Option]
+}
+
+struct Album: Decodable {
+    struct Season: Decodable { let seriesId: String; let title: String?; let index: Int? }
+    let seasons: [Season]?
+}
+
+struct Comment: Decodable, Identifiable {
+    let id: String
+    let text: String
+    let offsetMs: Int
+}
+
+func jsonArgument<T: Encodable>(_ value: T) throws -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    return String(decoding: try encoder.encode(value), as: UTF8.self)
+}
+
+struct RankGroup: Decodable {
+    struct Board: Decodable { let id: String; let name: String }
+    let id: String
+    let name: String
+    let boards: [Board]?
+}
+struct Suggestion: Decodable { let text: String }

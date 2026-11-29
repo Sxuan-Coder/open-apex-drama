@@ -51,7 +51,88 @@ func request(file, operation, id, cursor string) (any, error) {
 	defer cancel()
 	switch operation {
 	case "discover":
-		p, err := c.Discover(ctx, sdk.DiscoverOptions{Cursor: cursor})
+		p, err := c.Discover(ctx, sdk.DiscoverOptions{Channel: id, Cursor: cursor})
+		if err != nil {
+			return nil, err
+		}
+		return page{p.Items, next(p.HasMore, p.Cursor)}, nil
+	case "detail":
+		return c.GetSeries(ctx, id)
+	case "seasons":
+		return c.Seasons(ctx, id)
+	case "filters":
+		return c.ShortFilterPanel(ctx, id)
+	case "filter":
+		var selections map[string][]string
+		if err := json.Unmarshal([]byte(id), &selections); err != nil {
+			return nil, err
+		}
+		p, err := c.ShortFilter(ctx, sdk.ShortFilterQuery{Selections: selections, Cursor: cursor})
+		if err != nil {
+			return nil, err
+		}
+		return page{p.Items, next(p.HasMore, p.Cursor)}, nil
+	case "suggest":
+		return c.Suggest(ctx, id)
+	case "hot":
+		p, err := c.HotSearch(ctx)
+		if err != nil {
+			return nil, err
+		}
+		var items []model.SeriesSummary
+		for _, board := range p.Boards {
+			for _, row := range board.Items {
+				if row.SeriesID != "" {
+					items = append(items, model.SeriesSummary{ID: row.SeriesID, Title: row.Title, CoverURL: row.CoverURL, EpisodeCount: row.EpisodeCount})
+				}
+			}
+		}
+		return page{items, ""}, nil
+	case "rank":
+		var choice struct {
+			Content string
+			Board   string
+		}
+		if id != "" {
+			if err := json.Unmarshal([]byte(id), &choice); err != nil {
+				return nil, err
+			}
+		}
+		p, err := c.ShortRank(ctx, sdk.ShortRankQuery{Cursor: cursor, Content: choice.Content, Board: choice.Board})
+		if err != nil {
+			return nil, err
+		}
+		var items []model.SeriesSummary
+		for _, row := range p.Items {
+			if row.SeriesID != "" {
+				items = append(items, model.SeriesSummary{ID: row.SeriesID, Title: row.Title, CoverURL: row.CoverURL, EpisodeCount: row.EpisodeCount})
+			}
+		}
+		return struct {
+			page
+			Contents []model.RankContent `json:"contents"`
+		}{page{items, next(p.HasMore, p.Cursor)}, p.Contents}, nil
+	case "recent":
+		p, err := c.NewReleases(ctx, sdk.NewReleaseQuery{Date: id, Cursor: cursor})
+		if err != nil {
+			return nil, err
+		}
+		var items []model.SeriesSummary
+		for _, row := range p.Items {
+			if row.SeriesID != "" {
+				items = append(items, model.SeriesSummary{ID: row.SeriesID, Title: row.Title, CoverURL: row.CoverURL, EpisodeCount: row.EpisodeCount, Description: row.Description})
+			}
+		}
+		return page{items, next(p.HasMore, p.Cursor)}, nil
+	case "comments":
+		var q struct {
+			Series  string
+			Episode string
+		}
+		if err := json.Unmarshal([]byte(id), &q); err != nil {
+			return nil, err
+		}
+		p, err := c.ListDanmaku(ctx, q.Series, q.Episode, sdk.DanmakuOptions{Cursor: cursor})
 		if err != nil {
 			return nil, err
 		}
