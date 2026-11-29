@@ -26,22 +26,43 @@ struct MediaModel: Decodable {
         let codec: String?
         let protected: Bool?
         let dash: Bool?
+        let encryption: String?
         let height: Int?
     }
     let streams: [Stream]?
 
-    var urls: [URL] {
+    let contentKey: String?
+    let keyUnavailable: Bool?
+
+    struct Candidate {
+        let url: URL
+        let key: String?
+    }
+
+    var candidates: [Candidate] {
+        var options = [Candidate]()
         var seen = Set<URL>()
-        return (streams ?? [])
-            .filter { $0.protected != true && $0.dash != true && $0.codec?.lowercased() != "bytevc2" }
-            .sorted { ($0.height ?? 0) > ($1.height ?? 0) }
-            .flatMap { [$0.url, $0.backupUrl] }
-            .compactMap { address in
-                guard let address, let url = URL(string: address),
-                      ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
-                      url.host != nil, seen.insert(url).inserted else { return nil }
-                return url
+        let ordered = (streams ?? []).sorted {
+            if ($0.protected == true) != ($1.protected == true) { return $0.protected != true }
+            return ($0.height ?? 0) > ($1.height ?? 0)
+        }
+        for stream in ordered {
+            guard stream.dash != true, stream.codec?.lowercased() != "bytevc2" else { continue }
+            var key: String?
+            if stream.protected == true {
+                guard stream.encryption == "cenc-aes-ctr", let contentKey,
+                      contentKey.utf8.count == 32, contentKey.allSatisfy({ $0.isASCII && $0.isHexDigit })
+                else { continue }
+                key = contentKey
             }
+            for address in [stream.url, stream.backupUrl].compactMap({ $0 }) {
+                guard let url = URL(string: address), let scheme = url.scheme?.lowercased(),
+                      ["https", "http"].contains(scheme), url.host != nil,
+                      seen.insert(url).inserted else { continue }
+                options.append(Candidate(url: url, key: key))
+            }
+        }
+        return options
     }
 }
 

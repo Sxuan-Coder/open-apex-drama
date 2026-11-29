@@ -116,6 +116,7 @@ struct PagedGrid<Item: Identifiable & Decodable, Cell: View>: View {
 
 struct EpisodePlayer: View {
     let episode: Episode
+    @State private var protectedStreams: ArraySlice<MediaModel.Candidate> = []
     @State private var player: AVPlayer?
     @State private var observation: NSKeyValueObservation?
     @State private var error: String?
@@ -124,7 +125,13 @@ struct EpisodePlayer: View {
 
     var body: some View {
         Group {
-            if let player {
+            if let candidate = protectedStreams.first, let key = candidate.key {
+                let token = session
+                MPVPlayer(url: candidate.url, key: key) {
+                    guard session == token, protectedStreams.first?.url == candidate.url else { return }
+                    open(protectedStreams.dropFirst(), session: token)
+                }.id(candidate.url).ignoresSafeArea()
+            } else if let player {
                 VideoPlayer(player: player).ignoresSafeArea()
             } else if let error {
                 VStack {
@@ -140,35 +147,46 @@ struct EpisodePlayer: View {
             do {
                 let model = try await Catalog.load(MediaModel.self, "play", id: episode.id)
                 try Task.checkCancellation()
-                guard !model.urls.isEmpty else {
+                let candidates = model.candidates
+                guard !candidates.isEmpty else {
+                    if model.keyUnavailable == true { throw TVError(message: "未获取到本集的播放密钥，请重试") }
                     throw TVError(message: "这集暂无 Apple TV 可播放的媒体格式")
                 }
-                open(model.urls[...], session: token)
+                open(candidates[...], session: token)
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
         }.onDisappear {
             session = UUID()
+            protectedStreams = []
             observation = nil
             player?.pause()
             player = nil
         }
     }
 
-    private func open(_ urls: ArraySlice<URL>, session token: UUID) {
+    private func open(_ streams: ArraySlice<MediaModel.Candidate>, session token: UUID) {
         guard session == token else { return }
-        guard let url = urls.first else {
+        protectedStreams = []
+        guard let candidate = streams.first else {
             player = nil
             error = "所有播放地址均未能打开，请重试"
             return
         }
-        let item = AVPlayerItem(url: url)
+        if candidate.key != nil {
+            observation = nil
+            player?.pause()
+            player = nil
+            protectedStreams = streams
+            return
+        }
+        let item = AVPlayerItem(url: candidate.url)
         let nextPlayer = AVPlayer(playerItem: item)
         observation = item.observe(\.status, options: [.initial, .new]) { item, _ in
             if item.status == .failed {
                 DispatchQueue.main.async {
                     guard session == token, player?.currentItem === item else { return }
-                    open(urls.dropFirst(), session: token)
+                    open(streams.dropFirst(), session: token)
                 }
             }
         }

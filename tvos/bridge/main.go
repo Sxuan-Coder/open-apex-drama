@@ -11,6 +11,7 @@ import (
 
 	"github.com/beilunyang/openhongguo/adapters"
 	"github.com/beilunyang/openhongguo/sdk"
+	"github.com/beilunyang/openhongguo/sdk/model"
 )
 
 var initMu sync.Mutex
@@ -70,7 +71,13 @@ func request(file, operation, id, cursor string) (any, error) {
 	case "play":
 		p, err := c.ResolvePlayback(ctx, id, sdk.PlaybackOptions{})
 		if errors.Is(err, sdk.ErrDRMProtected) && p != nil {
-			return p, nil // A model may also contain clear alternatives.
+			key, keyErr := sdk.ContentKey(p)
+			// Preserve clear alternatives when the SDK cannot supply a content key.
+			return struct {
+				*model.Playback
+				ContentKey     string `json:"content_key,omitempty"`
+				KeyUnavailable bool   `json:"key_unavailable,omitempty"`
+			}{p, key.Hex, keyErr != nil}, nil
 		}
 		return p, err
 	default:

@@ -104,6 +104,7 @@ Mac 需要 Xcode 的 tvOS 平台、Git 和 Go 1.26.3 或更高版本。首次构
 真机运行需在 Signing & Capabilities 中选择开发团队及可用的 Bundle Identifier。
 CI 的 Apple TV build 工作流可单独构建未签名 IPA，安装到设备前需签名。
 
-电视直接访问内容 SDK，支持推荐、搜索、分页选集和遥控器控制播放。AVPlayer
-按分辨率尝试兼容流和备用地址。目前仅支持未加密且 AVPlayer 可解码的媒体；
-仅有加密、DASH 或 bytevc2 流的分集会显示格式提示。
+电视直接访问内容 SDK，支持推荐、搜索、分页选集和遥控器控制播放。未加密流优先使用
+AVPlayer。SDK 提供本集密钥的 CENC-AES-CTR 流使用 MPVKit，首次构建由 Xcode 下载
+二进制依赖。切集时重新获取播放模型；开流失败时按顺序尝试备用地址和其他清晰度。
+当前选流支持单文件媒体，另支持 AVPlayer 可播放的明文 HLS；跳过 DASH 和 bytevc2。
