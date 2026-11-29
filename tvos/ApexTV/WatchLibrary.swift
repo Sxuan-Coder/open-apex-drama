@@ -263,7 +263,7 @@ struct ShelfView: View {
                                 NavigationLink { EpisodesView(series: entry.series) } label: { card }
                             }
                         }
-                    }.buttonStyle(TileStyle()).padding(12)
+                    }.buttonStyle(.plain).padding(12)
                 }
             }
         }

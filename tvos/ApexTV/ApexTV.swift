@@ -107,8 +107,6 @@ struct LibraryView: View {
                 NavigationHeading(title: "首页")
                 Spacer()
                 Button { refresh += 1 } label: { Pill(title: "换一换", icon: "arrow.clockwise") }.buttonStyle(TileStyle(quiet: true))
-            }
-            HStack(spacing: 14) {
                 ForEach(["推荐", "短剧", "漫剧", "电影", "最近更新"], id: \.self) { item in
                     Button { channel = item } label: { Pill(title: item) }
                         .buttonStyle(TileStyle(selected: channel == item))
@@ -301,7 +299,7 @@ struct EpisodesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                Spotlight(series: detail ?? series, height: 408) {
+                Spotlight(series: detail ?? series, height: 416, posterLeading: true) {
                     HStack(spacing: 14) {
                         if let start {
                             Button { playing = start } label: {
@@ -418,7 +416,7 @@ struct FeedView: View {
         VStack(alignment: .leading, spacing: 28) {
             NavigationHeading(title: "看剧")
             if let current {
-                Spotlight(series: current, height: 530) {
+                Spotlight(series: current, height: 530, posterLeading: true) {
                     HStack {
                         Button { presenting = true } label: { Pill(title: "继续观看", icon: "play.fill") }
                         Button { attempt += 1 } label: { Pill(title: "换一部", icon: "shuffle") }
@@ -477,17 +475,20 @@ private struct CataloguePage: View {
                         NavigationLink { EpisodesView(series: featured) } label: { Pill(title: "查看剧集", icon: "play.fill") }
                             .buttonStyle(TileStyle())
                     }
-                    if argument.isEmpty, let recent = library.document.history.first(where: { $0.progressSeconds > 0 && ($0.durationSeconds == 0 || $0.progressSeconds < $0.durationSeconds) }) {
-                        NavigationLink { EpisodesView(series: recent.series) } label: {
-                            HStack(spacing: 20) {
-                                Image(systemName: "play.circle.fill").font(.title2)
-                                Text("继续观看").font(.headline)
-                                Text(recent.title).lineLimit(1)
-                                Spacer()
-                                Text("第 \(recent.lastEpisodeNumber) 集").font(.caption)
-                                Image(systemName: "chevron.right")
-                            }.padding(18)
-                        }.buttonStyle(TileStyle())
+                    Divider()
+                    let recent = library.document.history.filter {
+                        $0.progressSeconds > 0 && ($0.durationSeconds == 0 || $0.progressSeconds < $0.durationSeconds)
+                    }.prefix(6)
+                    if argument.isEmpty && !recent.isEmpty {
+                        Text("继续观看").font(.title3.bold())
+                        LazyVGrid(columns: Cinema.columns, alignment: .leading) {
+                            ForEach(recent) { entry in
+                                NavigationLink { EpisodesView(series: entry.series) } label: {
+                                    PosterCard(series: entry.series, caption: "第 \(entry.lastEpisodeNumber) 集",
+                                               progress: entry.durationSeconds > 0 ? Double(entry.progressSeconds) / Double(entry.durationSeconds) : nil)
+                                }.buttonStyle(.plain)
+                            }
+                        }
                     }
                     Text("频道精选").font(.title3.bold())
                 }
@@ -495,7 +496,7 @@ private struct CataloguePage: View {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, series in
                         NavigationLink { EpisodesView(series: series) } label: {
                             PosterCard(series: series, rank: operation == "rank" ? (series.position.flatMap { $0 > 0 ? $0 : nil } ?? index + 1) : nil)
-                        }.buttonStyle(TileStyle())
+                        }.buttonStyle(.plain)
                     }
                 }
             }.padding(12)
