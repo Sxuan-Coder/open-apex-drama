@@ -93,6 +93,8 @@ private struct MainMenu: View {
 }
 
 struct LibraryView: View {
+    @Namespace private var channelSelection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var channel = "推荐"
     @State private var refresh = 0
     @State private var day = 0
@@ -108,12 +110,24 @@ struct LibraryView: View {
                 Spacer()
                 Button { refresh += 1 } label: { Pill(title: "换一换", icon: "arrow.clockwise") }.buttonStyle(TileStyle(quiet: true))
             }
-            HStack(spacing: 14) {
+            HStack(spacing: 4) {
                 ForEach(["推荐", "短剧", "漫剧", "电影", "最近更新"], id: \.self) { item in
-                    Button { channel = item } label: { Pill(title: item) }
-                        .buttonStyle(TileStyle(selected: channel == item))
+                    Button { channel = item } label: {
+                        Pill(title: item)
+                            .background {
+                                if channel == item {
+                                    Capsule().fill(.white.opacity(0.22))
+                                        .matchedGeometryEffect(id: "channel", in: channelSelection)
+                                }
+                            }
+                    }
+                    .buttonStyle(TileStyle(radius: 44, quiet: true))
+                    .accessibilityAddTraits(channel == item ? .isSelected : [])
                 }
             }
+            .padding(6)
+            .cinemaGlass(radius: 44)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: channel)
             if channel == "最近更新" {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal) {
