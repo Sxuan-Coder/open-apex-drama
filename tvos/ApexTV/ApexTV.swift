@@ -190,6 +190,7 @@ struct EpisodesView: View {
     let series: Series
     @EnvironmentObject private var library: WatchLibrary
     @State private var items: [Episode] = []
+    @State private var playing: Episode?
     @State private var detail: Series?
     @State private var seasons: [Album.Season] = []
     @State private var error = ""
@@ -203,9 +204,7 @@ struct EpisodesView: View {
                 }
                 if let record = library.document.history.first(where: { $0.id == series.id }),
                    let episode = items.first(where: { $0.number == record.lastEpisodeNumber && $0.playable != false }) {
-                    NavigationLink("继续观看 · 第 \(episode.number) 集") {
-                        EpisodePlayer(series: detail ?? series, items: items, start: episode)
-                    }
+                    Button("继续观看 · 第 \(episode.number) 集") { playing = episode }
                 }
                 NavigationLink("分享") { ShareView(title: series.title) }
                 if seasons.count > 1 {
@@ -223,13 +222,14 @@ struct EpisodesView: View {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220))], spacing: 30) {
                     ForEach(items) { episode in
-                        NavigationLink("第 \(episode.number) 集") {
-                            EpisodePlayer(series: detail ?? series, items: items, start: episode)
-                        }.disabled(episode.playable == false)
+                        Button("第 \(episode.number) 集") { playing = episode }.disabled(episode.playable == false)
                     }
                 }.padding()
             }
         }.navigationTitle(series.title)
+        .fullScreenCover(item: $playing) { episode in
+            EpisodePlayer(series: detail ?? series, items: items, start: episode)
+        }
         .task(id: attempt) {
             error = ""
             do {
@@ -270,17 +270,28 @@ struct FeedView: View {
     @State private var cursor = ""
     @State private var seen = Set<String>()
     @State private var current: Series?
+    @State private var presenting = false
+    @State private var replaceOnDismiss = false
     @State private var items: [Episode] = []
     @State private var attempt = 0
     @State private var error = ""
     var body: some View {
         VStack {
-            if let current, let first = items.first(where: { $0.playable != false }) {
+            if let current {
                 Text(current.title)
-                EpisodePlayer(series: current, items: items, start: first).id(current.id)
+                Button("继续观看") { presenting = true }
             } else if error.isEmpty { ProgressView() }
             if !error.isEmpty { Text(error) }
             Button("换一部") { attempt += 1 }
+        }.fullScreenCover(isPresented: $presenting, onDismiss: {
+            if replaceOnDismiss { replaceOnDismiss = false; attempt += 1 }
+        }) {
+            if let current, let first = items.first(where: { $0.playable != false }) {
+                EpisodePlayer(series: current, items: items, start: first) {
+                    replaceOnDismiss = true
+                    presenting = false
+                }
+            }
         }.task(id: attempt) {
             error = ""; current = nil
             do {
@@ -294,6 +305,7 @@ struct FeedView: View {
                 items = try await episodes(for: series)
                 guard items.contains(where: { $0.playable != false }) else { throw TVError(message: "本剧暂无可播放分集") }
                 current = series
+                presenting = true
             } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         }
     }
