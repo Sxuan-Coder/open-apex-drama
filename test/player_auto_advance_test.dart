@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:apexduanju/data/mock_data.dart';
 import 'package:apexduanju/data/repository/mock_repositories.dart';
 import 'package:apexduanju/data/repository/repositories.dart';
@@ -140,6 +142,24 @@ void main() {
     );
   });
 
+  testWidgets('连播启动失败超时后恢复控制层', (WidgetTester tester) async {
+    final _HangingPlaybackRepository repo = _HangingPlaybackRepository();
+    await pumpPlayer(tester, playback: repo);
+    final FakePlatformPlayer player = created.single;
+    await player.play();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    expect(controlsOpacity(tester), 0);
+
+    player.emitEpisodeEnd();
+    await tester.pump();
+    expect(controlsOpacity(tester), 0, reason: '过渡期先收起');
+
+    // 第二次取分集永远不返回：10 秒兜底应把控制层放出来。
+    await tester.pump(const Duration(seconds: 11));
+    expect(controlsOpacity(tester), greaterThan(0.5));
+  });
+
   test('片尾暂停的压制条件：只有确实会连播才压控制层', () {
     bool suppress({
       bool autoPlay = true,
@@ -228,6 +248,20 @@ void main() {
       isFalse,
     );
   });
+}
+
+/// 第一次正常返回分集，之后永远挂起：模拟连播启动时解析卡死。
+class _HangingPlaybackRepository extends MockPlaybackRepository {
+  int _episodeCalls = 0;
+
+  @override
+  Future<List<EpisodeInfo>> episodes(String seriesId) {
+    _episodeCalls++;
+    if (_episodeCalls == 1) {
+      return super.episodes(seriesId);
+    }
+    return Completer<List<EpisodeInfo>>().future;
+  }
 }
 
 /// 记录被解析的分集 id，用来验证预取确实发生在桌面端。
