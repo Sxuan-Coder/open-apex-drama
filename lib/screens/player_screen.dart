@@ -23,6 +23,8 @@ import '../models/drama.dart';
 import '../models/playback.dart';
 import '../models/series_detail.dart';
 import '../player/episode_head_cache.dart';
+import '../player/playback_health.dart';
+import '../player/playback_recovery.dart';
 import '../player/player_environment.dart';
 import '../player/sleep_timer.dart';
 import '../player/video_output.dart';
@@ -167,6 +169,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   // 当前分集解析结果（含全部清晰度档位）与正在播放的流。
   PlaybackBundle? _bundle;
   StreamInfo? _currentStream;
+
+  /// 停滞检测与恢复决策：纯 Dart 对象，每次换集/换档重置。
+  final PlaybackHealth _health = PlaybackHealth();
+  final PlaybackRecovery _recovery = PlaybackRecovery();
+
+  /// 停滞定时器；恢复链自身也会开流，执行期间跳过检测避免误判。
+  Timer? _stallTimer;
+  bool _recoveryBusy = false;
 
   /// 当前启动所解析的分集 id（App 侧请求用的 id；bundle 里的 episodeId
   /// 由服务端回填，可能为空）。作废解析缓存时用它。
@@ -1053,6 +1063,47 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }));
       previousProbe?.release();
     }
+
+    // 每秒检查一次「播放中但进度不动」：网络层断流不会抛 error，
+    // 只能靠位置停滞发现。恢复链自身也会开流，_recoveryBusy 期间跳过。
+    _stallTimer?.cancel();
+    _stallTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final Player? player = _player;
+      if (player == null ||
+          !mounted ||
+          _loading ||
+          _error != null ||
+          _cast != null ||
+          _recoveryBusy) {
+        return;
+      }
+      final bool active = (player.state.playing || player.state.buffering) &&
+          !player.state.completed;
+      if (!_health.stalled(
+        position: player.state.position,
+        playing: active,
+        foreground:
+            WidgetsBinding.instance.lifecycleState == ui.AppLifecycleState.resumed,
+        now: widget.environment.now(),
+      )) {
+        return;
+      }
+      _health.reset();
+      final PlaybackBundle? bundle = _bundle;
+      final StreamInfo? stream = _currentStream;
+      if (bundle == null || stream == null) return;
+      _recoveryBusy = true;
+      unawaited(
+        _runRecovery(
+          bundle: bundle,
+          stream: stream,
+          resumeFrom: player.state.position,
+          playWhenReady: true,
+        ).whenComplete(() {
+          _recoveryBusy = false;
+        }),
+      );
+    });
   }
 
   /// 音轨/解码诊断：mpv 的报错只在日志里，静默失败时表现为「有画面没声音」。
@@ -1154,6 +1205,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   @override
   void dispose() {
+    _stallTimer?.cancel();
     // 必须最先释放生命周期监听：后续 _player.dispose() 之后若还有
     // onHide 回调进来，_persistProgress 读到已销毁的 player 会抛。
     _lifecycle.dispose();
@@ -1394,6 +1446,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     bool isQualitySwitch = false,
     bool androidAutoAdvance = false,
     PlaybackBundle? directRetryBundle,
+    String? forcedUrl,
   }) async {
     final Player? player = _player;
     if (player == null) {
@@ -1471,6 +1524,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
       _episode = episode.number;
       _resolvedEpisodeId = episode.id;
+      // 换集/换档是新的恢复会话：备用地址与重解析各重新获得一次机会。
+      _recovery.reset();
+      _health.reset();
 
       // 优先复用相邻集预解析结果：解析额度是限量的，切集不再重复请求。
       PlaybackBundle? cached = directRetryBundle;
@@ -1498,6 +1554,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
       _bundle = bundle;
       final StreamInfo chosen = _pickStream(bundle, stream);
+      final String playUrl = forcedUrl ?? chosen.url;
       final Uri? cachedUri = directRetryBundle == null &&
               warmedHead?.source.toString() == chosen.url
           ? warmedHead?.playableUri
@@ -1535,37 +1592,40 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (superseded()) {
         return; // 等待期间退出或已被取代：保持销毁状态，不再 open。
       }
+      // 本地文件不走 CDN 也没有备用地址，先算出结果供下面的监听判断。
+      final bool isLocalFile = bundle.streams.first.url.startsWith('file:');
 
-      // 缓存地址有时效：开流失败（典型是 CDN 403）时丢弃缓存重试一次。
-      // 只在复用预取结果时挂一次，正常解析不监听。
-      if (usedCachedBundle || cachedUri != null) {
+      // 在线流统一挂开流失败监听：缓存地址用旧头、备用地址、重解析依次尝试。
+      // 本地文件没有这些退路，失败直接抛给上层。
+      if (!isLocalFile) {
         StreamSubscription<String>? sub;
         sub = player.stream.error.listen((String message) {
-          debugPrint('[player] 缓存地址开流失败: $message');
+          debugPrint('[player] 开流失败: $message');
           unawaited(sub?.cancel());
           if (identical(_cachedOpenErrorSub, sub)) {
             _cachedOpenErrorSub = null;
           }
-          if (mounted && token == _bootToken) {
-            if (cachedUri != null) {
-              unawaited(
-                _boot(
-                  androidAutoAdvance: true,
-                  directRetryBundle: bundle,
-                  resumeFrom: _loading ? Duration.zero : player.state.position,
-                  playWhenReady: _loading || player.state.playing,
-                ),
-              );
-            } else {
-              unawaited(
-                _retryWithoutCache(
-                  stream: stream,
-                  resumeFrom: resumeFrom,
-                  playWhenReady: playWhenReady,
-                ),
-              );
-            }
+          if (!mounted || token != _bootToken) return;
+          if (cachedUri != null) {
+            // 预取头部还没用过，优先重试它（保留原行为）。
+            unawaited(
+              _boot(
+                androidAutoAdvance: true,
+                directRetryBundle: bundle,
+                resumeFrom: _loading ? Duration.zero : player.state.position,
+                playWhenReady: _loading || player.state.playing,
+              ),
+            );
+            return;
           }
+          unawaited(
+            _runRecovery(
+              bundle: bundle,
+              stream: chosen,
+              resumeFrom: resumeFrom,
+              playWhenReady: playWhenReady,
+            ),
+          );
         });
         _cachedOpenErrorSub = sub;
       }
@@ -1578,9 +1638,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           'decryption_key=${bundle.contentKeyHex}',
         );
       }
-      // 本地文件不走 CDN 也不走片头缓存；线上流必须带官方 UA（mpv 默认
-      // UA 拉视频 CDN 会被拒，W2 Windows 实测 + POC 结论）。
-      final bool isLocalFile = bundle.streams.first.url.startsWith('file:');
+      // 线上流必须带官方 UA（mpv 默认 UA 拉视频 CDN 会被拒，W2 Windows 实测 + POC 结论）。
       if (!isLocalFile) {
         await (player.platform as dynamic).setProperty(
           'user-agent',
@@ -1595,7 +1653,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // 等续播位置 seek 到位再统一起播。
       try {
         await player.open(
-          Media(isLocalFile ? chosen.url : cachedUri?.toString() ?? chosen.url),
+          Media(isLocalFile ? playUrl : cachedUri?.toString() ?? playUrl),
           play: false,
         );
       } catch (_) {
@@ -1847,6 +1905,47 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       );
     } finally {
       _switchingQuality = false;
+    }
+  }
+
+  /// 统一恢复入口：按「备用地址 → 作废缓存重解析 → 停止」依次尝试。
+  /// 每个会话内 backup / refresh 各最多一次，由 [_recovery] 保证。
+  Future<void> _runRecovery({
+    required PlaybackBundle bundle,
+    required StreamInfo stream,
+    required Duration resumeFrom,
+    required bool playWhenReady,
+  }) async {
+    switch (_recovery.next(stream)) {
+      case PlaybackRecoveryAction.backup:
+        _probe?.note('player_recovery', <String, Object>{
+          'action': 'backup',
+          'episode': _resolvedEpisodeId,
+        });
+        await _boot(
+          forcedUrl: stream.backupUrl,
+          stream: _currentStream,
+          resumeFrom: resumeFrom,
+          playWhenReady: playWhenReady,
+        );
+      case PlaybackRecoveryAction.refresh:
+        _probe?.note('player_recovery', <String, Object>{
+          'action': 'refresh',
+          'episode': _resolvedEpisodeId,
+        });
+        await _retryWithoutCache(
+          stream: _currentStream,
+          resumeFrom: resumeFrom,
+          playWhenReady: playWhenReady,
+        );
+      case PlaybackRecoveryAction.stop:
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _error = '播放失败，请稍后重试';
+          });
+          _endAutoAdvanceTransition(revealControls: true);
+        }
     }
   }
 
