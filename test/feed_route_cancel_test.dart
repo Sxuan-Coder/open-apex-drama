@@ -350,6 +350,29 @@ void main() {
     expect(created.length, afterSwipe, reason: '恢复不应重复开流');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'macOS 切到后台或窗口失焦时保持播放不自动暂停',
+    (WidgetTester tester) async {
+      await pumpFeed(tester);
+      await settle(tester);
+      expect(audible(), hasLength(1), reason: '预览已就绪并在播');
+      final FakePlatformPlayer preview = audible().single;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      addTearDown(() {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      });
+      await tester.pump();
+      expect(preview.state.playing, isTrue, reason: 'macOS 失焦不应暂停播放');
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      expect(preview.state.playing, isTrue, reason: 'macOS 切到后台不应暂停播放');
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
 }
 
 /// 模拟 AppShell：它在焦点输入模式变化时 `setState` 重建整棵子树

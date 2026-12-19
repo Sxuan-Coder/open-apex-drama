@@ -23,6 +23,7 @@ import '../models/drama.dart';
 import '../models/playback.dart';
 import '../models/series_detail.dart';
 import '../player/episode_head_cache.dart';
+import '../player/mac_playback_activity.dart';
 import '../player/playback_health.dart';
 import '../player/playback_recovery.dart';
 import '../player/player_environment.dart';
@@ -958,10 +959,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     });
   }
 
+  /// 同步 macOS 后台播放保活：播放中、加载中或自动连播过渡期间持续持有，
+  /// 避免切集间隙落入 App Nap。
+  void _syncMacPlaybackActivity() {
+    MacPlaybackActivity.setActive(
+      this,
+      _playing || _loading || _autoAdvanceTransition,
+    );
+  }
+
   /// 播放状态流回调：维护 [_playing] 并驱动控制层自动隐藏。
   void _onPlayingChanged(bool playing) {
     final bool wasPlaying = _playing;
     _playing = playing;
+    _syncMacPlaybackActivity();
     if (playing) {
       _switchKeepsControlsHidden = false;
       _pendingControlsReveal?.cancel();
@@ -1243,6 +1254,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _pendingTapTimer?.cancel();
     // macOS 置顶必须在退页时复位，否则退出播放页后窗口永久悬浮。
     _resetWindowPin();
+    MacPlaybackActivity.setActive(this, false);
     if (_miniPlayer) {
       unawaited(_miniPlayerChannel.invokeMethod<void>('exit').catchError(
         (Object error) => debugPrint('mini player restore error: $error'),
@@ -1532,6 +1544,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _errorPosition = null;
       _miniSeekPreview = null;
     });
+    _syncMacPlaybackActivity();
     try {
       final PlaybackRepository repo = ref.read(playbackRepositoryProvider);
       List<EpisodeInfo> episodes;
@@ -1637,12 +1650,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
 
       // Surface 就绪后再 open，否则 MediaCodec 会因 surface 为空初始化失败。
+      // macOS 窗口在后台/被遮挡时无 VSync 帧回调，endOfFrame 会一直挂起导致
+      // 后台切集与加载卡死；macOS 加短超时兜底，其余平台保持原行为。
       if (!androidAutoAdvance ||
           _currentStream == null ||
           _videoWidth <= 0 ||
           _videoHeight <= 0) {
         if (mounted) setState(() {});
-        await WidgetsBinding.instance.endOfFrame;
+        if (defaultTargetPlatform == TargetPlatform.macOS) {
+          await WidgetsBinding.instance.endOfFrame.timeout(
+            const Duration(milliseconds: 100),
+            onTimeout: () {},
+          );
+        } else {
+          await WidgetsBinding.instance.endOfFrame;
+        }
         await Future<void>.delayed(const Duration(milliseconds: 350));
       }
       if (superseded()) {
@@ -1773,6 +1795,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           // 也不再出现；下一帧起就是正常播放的观感。
           _autoAdvanceTransition = false;
         });
+        _syncMacPlaybackActivity();
         _autoAdvanceTimeout?.cancel();
         _autoAdvanceTimeout = null;
         _scheduleFreezeFrameRelease();
@@ -1809,6 +1832,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           _errorPosition = player.state.position;
           _endAutoAdvanceTransition(revealControls: true);
         });
+        _syncMacPlaybackActivity();
       }
     } catch (error) {
       if (superseded()) {
@@ -1836,6 +1860,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           _errorPosition = player.state.position;
           _endAutoAdvanceTransition(revealControls: true);
         });
+        _syncMacPlaybackActivity();
       }
     } finally {
       if (!identical(warmedHead, _activeHead)) unawaited(warmedHead?.close());
@@ -3386,6 +3411,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (!_seamlessPreloadEnabled) {
       return;
     }
+    // macOS 窗口不在前台时无 VSync 帧回调，media_kit_video 的 VideoController
+    // 构造会死等 addPostFrameCallback；而 media_kit 的 NativePlayer.lock 是
+    // 全局静态锁，后台新建预加载播放器会占死全局锁并拖垮主播放器自动连播。
+    if (defaultTargetPlatform == TargetPlatform.macOS &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
     final Player? player = _player;
     if (player == null) {
       return;
@@ -3448,6 +3480,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           ? _prefetchedBundle!
           : await ref.read(playbackRepositoryProvider).resolve(info.id);
       if (superseded()) {
+        return;
+      }
+      if (defaultTargetPlatform == TargetPlatform.macOS &&
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
         return;
       }
       final StreamInfo chosen = _pickStream(bundle, _currentStream);

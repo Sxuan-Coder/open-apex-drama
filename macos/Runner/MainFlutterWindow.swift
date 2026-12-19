@@ -19,6 +19,10 @@ class MainFlutterWindow: NSWindow {
       with: flutterViewController.registrar(forPlugin: "WindowPinManager"),
       window: self)
 
+    // macOS 后台播放保活：播放期间禁用 App Nap，避免切到后台或窗口被遮挡后自动停播。
+    PlaybackActivityManager.register(
+      with: flutterViewController.registrar(forPlugin: "PlaybackActivityManager"))
+
     // macOS 小窗播放：把 Flutter 视图搬进独立悬浮窗，与 Windows 的
     // MiniPlayerWindow 同构，通道 apexduanju/mini_player。
     MiniPlayerWindowManager.register(
@@ -104,5 +108,54 @@ class WindowPinManager: NSObject {
 
   @objc private func handleExitFullScreen(_ notification: Notification) {
     if pinned { window?.level = NSWindow.Level.floating }
+  }
+}
+
+/// macOS 后台播放保活：通过 ProcessInfo.beginActivity 在播放期间禁用 App Nap
+/// 与定时器/渲染节流，避免窗口切到后台、被遮挡或隐藏后音视频自动停播；
+/// 暂停或退页时立即释放 activity，不常驻耗电。
+class PlaybackActivityManager: NSObject {
+  private var activityToken: NSObjectProtocol?
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let manager = PlaybackActivityManager()
+    let channel = FlutterMethodChannel(
+      name: "apexduanju/playback_activity",
+      binaryMessenger: registrar.messenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "setActive":
+        guard let active = call.arguments as? Bool else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        manager.setActive(active)
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    NotificationCenter.default.addObserver(
+      manager,
+      selector: #selector(handleWillTerminate),
+      name: NSApplication.willTerminateNotification,
+      object: nil)
+  }
+
+  private func setActive(_ active: Bool) {
+    if active {
+      guard activityToken == nil else { return }
+      activityToken = ProcessInfo.processInfo.beginActivity(
+        options: [.userInitiated, .latencyCritical],
+        reason: "Continuous media playback")
+    } else {
+      guard let token = activityToken else { return }
+      ProcessInfo.processInfo.endActivity(token)
+      activityToken = nil
+    }
+  }
+
+  @objc private func handleWillTerminate(_ notification: Notification) {
+    setActive(false)
   }
 }
