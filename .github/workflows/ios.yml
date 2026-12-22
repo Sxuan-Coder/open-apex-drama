@@ -25,9 +25,8 @@ env:
 jobs:
   ios:
     name: Build unsigned iOS IPA
-    # macos-latest 的 arm64 池容量不足时，job 排队 15 分钟拿不到跑机就会失败；
-    # 钉死 macos-15 换一个更稳的跑机池。
-    runs-on: macos-15
+    # xcode-27 镜像默认 Xcode 27.1（iOS 27.1 SDK）：iPhone Duo 内屏铺满需要 27.1+ SDK。
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 
