@@ -24,6 +24,9 @@ dependencies:
       path: bindings/flutter
       ref: "6d9ccfa5c179ae05fdd5ae1761a932e6b841cc1c"
   flutter_riverpod: ^3.4.3
+  # iPhone Duo 折痕/铰链桥接（半折时把折痕发布给框架，让弹层避开折痕）；
+  # Flutter 引擎在 iOS 上不填 MediaQuery.displayFeatures，非 Duo 设备无副作用。
+  foldable: ^1.0.5
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
   media_kit_libs_android_video: ^1.3.8

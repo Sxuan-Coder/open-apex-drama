@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:foldable/foldable.dart';
 
 import 'app_state/appearance.dart';
 import 'app_state/route_observer.dart';
@@ -15,7 +16,11 @@ class ApexApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: appearanceMode,
-      builder: (BuildContext context, ThemeMode mode, _) => MaterialApp(
+      builder: (BuildContext context, ThemeMode mode, _) => FoldableProvider(
+        // full：半折时把折痕发布为 displayFeature，框架自动让对话框/底部弹层
+        // 避开折痕；包内不变式保证展平与合盖时不发布，常规设备无影响。
+        bridgeMode: DisplayFeatureBridgeMode.full,
+        child: MaterialApp(
         title: 'ApexDrama',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
@@ -39,6 +44,7 @@ class ApexApp extends StatelessWidget {
           child: FocusRingOverlay(child: child ?? const SizedBox.shrink()),
         ),
         home: const AppShell(),
+        ),
       ),
     );
   }
