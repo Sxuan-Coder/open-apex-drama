@@ -48,6 +48,11 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// 桌面侧边栏收起态（只显示图标），由侧边栏底部按钮切换，仅会话内生效。
   bool _sideNavCollapsed = false;
 
+  /// 内容栈的 GlobalKey：宽窄布局切换时 IndexedStack 在树中换位置
+  /// （直接 child ↔ Expanded），没有它七页的 State 会被重建。
+  /// 折叠屏每次折叠/展开都跨 720 断点，未修前首页滚动位置会被清掉。
+  final GlobalKey _contentKey = GlobalKey();
+
   /// 导航条目的焦点节点：TV 端「返回」要把焦点逐级收回导航用。
   /// 按页索引（7 页）建节点，两套导航按各自条目的 tab 取用。
   late final List<FocusNode> _navNodes = List<FocusNode>.generate(
@@ -233,6 +238,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         builder: (BuildContext context, BoxConstraints constraints) {
           final bool wide = constraints.maxWidth >= _wideLayoutBreakpoint;
           final Widget content = IndexedStack(
+            key: _contentKey,
             index: _index,
             children: <Widget>[
               HomeScreen(
