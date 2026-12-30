@@ -101,9 +101,9 @@ class AppSideNav extends StatelessWidget {
       );
     }
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
+    // 收起/展开直接切换宽度：若用 AnimatedContainer 做宽度过渡，文字与
+    // 图标会在中间宽度瞬间挤压溢出（桌面侧栏测试会直接报 RenderFlex）。
+    return Container(
       width: collapsed ? collapsedWidth : width,
       decoration: BoxDecoration(
         color: colors.navBar,
