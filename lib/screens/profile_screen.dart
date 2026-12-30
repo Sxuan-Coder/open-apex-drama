@@ -300,7 +300,7 @@ class _ProfileHeader extends StatelessWidget {
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: <Color>[Color(0xFFF1DFFF), Color(0xFFC7A9F2)],
+                colors: <Color>[Color(0xFF8FB0FF), Color(0xFF3B63E8)],
               ),
               border: Border.all(
                 color: Colors.white.withValues(alpha: 0.55),

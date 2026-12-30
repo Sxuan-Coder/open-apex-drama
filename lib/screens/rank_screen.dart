@@ -121,14 +121,37 @@ class _RankScreenState extends ConsumerState<RankScreen> {
                     SliverToBoxAdapter(
                       child: _pad(
                         horizontal,
-                        8,
-                        Text(
-                          '全站榜单',
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.3,
-                            color: colors.textSecondary,
-                          ),
+                        6,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: <Widget>[
+                            Text(
+                              '全站榜单',
+                              style: TextStyle(
+                                fontSize: 22,
+                                height: 1.2,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.2,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 2),
+                                child: Text(
+                                  '按实时热度排序',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    height: 1.2,
+                                    color: colors.textTertiary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

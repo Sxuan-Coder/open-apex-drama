@@ -3,12 +3,11 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import 'app_bottom_nav.dart';
 
-/// 桌面宽窗（≥720）左侧导航：液态玻璃面 + 胶囊选中态。
+/// 桌面宽窗（≥720）左侧导航：平实底色 + 分组标签 + 圆角选中块。
 ///
 /// 条目比移动底部导航多「榜单 / 最近更新」两页；[AppNavEntry.tab]
 /// 映射到 AppShell 的 IndexedStack 页索引（0 首页 … 6 我的）。
-/// 颜色全部走 [AppColors] 令牌，明暗模式共用同一套取色逻辑：
-/// 选中文字用 accentText、选中图标用 brand，与旧侧边栏一致。
+/// 颜色全部走 [AppColors] 令牌，明暗模式共用同一套取色逻辑。
 class AppSideNav extends StatelessWidget {
   const AppSideNav({
     super.key,
@@ -29,8 +28,8 @@ class AppSideNav extends StatelessWidget {
   final bool collapsed;
   final VoidCallback? onToggleCollapse;
 
-  static const double width = 178;
-  static const double collapsedWidth = 76;
+  static const double width = 196;
+  static const double collapsedWidth = 74;
 
   static const List<AppNavEntry> entries = <AppNavEntry>[
     AppNavEntry(
@@ -80,78 +79,133 @@ class AppSideNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
-    final bool isDark = context.isDark;
-    // 假玻璃：半透明暖色渐变盖在外壳的光晕上（AppShell 宽窗铺的
-    // AmbientGlowBackdrop）。不用 BackdropFilter 真模糊——身后只有
-    // 静态光晕，真模糊在收起动画与快速点选时要逐帧重算，会掉帧。
+
+    final List<Widget> navItems = <Widget>[];
+    for (int i = 0; i < entries.length; i++) {
+      final AppNavEntry entry = entries[i];
+      if (!collapsed && i == 0) {
+        navItems.add(const _NavSectionLabel('发现'));
+      }
+      if (!collapsed && i == 5) {
+        navItems.add(const _NavSectionLabel('个人'));
+      }
+      navItems.add(
+        _SideNavItem(
+          entry: entry,
+          selected: entry.tab == index,
+          collapsed: collapsed,
+          onTap: () => onChanged(entry.tab),
+          focusNode: focusNodes?[entry.tab],
+          onFocusChange: onNavFocusChange,
+        ),
+      );
+    }
+
     return AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
-          width: collapsed ? collapsedWidth : width,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: isDark
-                  ? <Color>[
-                      colors.surfaceMuted.withValues(alpha: 0.58),
-                      colors.page.withValues(alpha: 0.42),
-                    ]
-                  : <Color>[
-                      const Color(0xFFFFFCFA).withValues(alpha: 0.62),
-                      const Color(0xFFFFF0E6).withValues(alpha: 0.38),
-                    ],
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      width: collapsed ? collapsedWidth : width,
+      decoration: BoxDecoration(
+        color: colors.navBar,
+        border: Border(
+          right: BorderSide(color: colors.hairline, width: 0.8),
+        ),
+      ),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                collapsed ? 0 : 16,
+                18,
+                collapsed ? 0 : 14,
+                14,
+              ),
+              child: collapsed
+                  ? Center(
+                      child: Image.asset(
+                        'assets/images/logo-transparent.png',
+                        width: 32,
+                        height: 32,
+                      ),
+                    )
+                  : Row(
+                      children: <Widget>[
+                        Image.asset(
+                          'assets/images/logo-transparent.png',
+                          width: 34,
+                          height: 34,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Text(
+                                'ApexDrama',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  height: 1.15,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.2,
+                                  color: colors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '短剧放映厅',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  height: 1.2,
+                                  color: colors.textTertiary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
             ),
-            border: Border(
-              right: BorderSide(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.10)
-                    : Colors.white.withValues(alpha: 0.65),
+            Container(
+              height: 0.8,
+              margin: EdgeInsets.symmetric(horizontal: collapsed ? 16 : 14),
+              color: colors.hairline,
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.only(top: collapsed ? 8 : 2, bottom: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: navItems,
+                ),
               ),
             ),
-          ),
-          child: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    collapsed ? 0 : 18,
-                    16,
-                    collapsed ? 0 : 18,
-                    20,
-                  ),
-                  child: Image.asset(
-                    'assets/images/logo-transparent.png',
-                    width: collapsed ? 36 : 44,
-                    height: collapsed ? 36 : 44,
-                    alignment:
-                        collapsed ? Alignment.center : Alignment.centerLeft,
-                  ),
+            if (onToggleCollapse != null)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  collapsed ? 10 : 12,
+                  0,
+                  collapsed ? 10 : 12,
+                  10,
                 ),
-                for (final AppNavEntry entry in entries)
-                  _SideNavItem(
-                    entry: entry,
-                    selected: entry.tab == index,
-                    collapsed: collapsed,
-                    onTap: () => onChanged(entry.tab),
-                    focusNode: focusNodes?[entry.tab],
-                    onFocusChange: onNavFocusChange,
-                  ),
-                const Spacer(),
-                if (onToggleCollapse != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                    child: Tooltip(
-                      message: collapsed ? '展开侧边栏' : '收起侧边栏',
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                        onTap: onToggleCollapse,
-                        customBorder: const StadiumBorder(),
+                child: Tooltip(
+                  message: collapsed ? '展开侧边栏' : '收起侧边栏',
+                  child: Material(
+                    color: colors.surfaceMuted.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(10),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: onToggleCollapse,
+                      child: SizedBox(
+                        height: 38,
                         child: Padding(
-                          padding:
-                              const EdgeInsets.symmetric(vertical: 9),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Row(
                             mainAxisAlignment: collapsed
                                 ? MainAxisAlignment.center
@@ -161,7 +215,7 @@ class AppSideNav extends StatelessWidget {
                                 collapsed
                                     ? Icons.keyboard_double_arrow_right_rounded
                                     : Icons.keyboard_double_arrow_left_rounded,
-                                size: 20,
+                                size: 18,
                                 color: colors.textSecondary,
                               ),
                               if (!collapsed) ...<Widget>[
@@ -172,7 +226,9 @@ class AppSideNav extends StatelessWidget {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 12.5,
+                                      height: 1.2,
+                                      fontWeight: FontWeight.w500,
                                       color: colors.textSecondary,
                                     ),
                                   ),
@@ -181,14 +237,39 @@ class AppSideNav extends StatelessWidget {
                             ],
                           ),
                         ),
-                        ),
                       ),
                     ),
                   ),
-              ],
-            ),
-          ),
-        );
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavSectionLabel extends StatelessWidget {
+  const _NavSectionLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 16, 6),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.5,
+          height: 1.2,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 1.4,
+          color: colors.textTertiary,
+        ),
+      ),
+    );
   }
 }
 
@@ -214,114 +295,82 @@ class _SideNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
-    final bool isDark = context.isDark;
     final Color iconColor = selected ? colors.brand : colors.textSecondary;
     final Color textColor = selected ? colors.accentText : colors.textSecondary;
 
-    // 胶囊用 DecoratedBox 画而不是 Ink：Ink 的 boxShadow 会被 Material
-    // 裁进条目矩形，阴影只出现在矩形卡片内、外面一圈断开。DecoratedBox
-    // 不裁剪，阴影才能沿胶囊圆角轮廓向外散开；点击与水波纹由上面叠的
-    // 透明 Material + InkWell 负责。
-    final Widget capsule = DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: selected
-            ? LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: isDark
-                    ? <Color>[
-                        Colors.white.withValues(alpha: 0.17),
-                        Colors.white.withValues(alpha: 0.07),
-                      ]
-                    : <Color>[
-                        Colors.white.withValues(alpha: 0.88),
-                        Colors.white.withValues(alpha: 0.55),
-                      ],
-              )
-            : null,
-        borderRadius: BorderRadius.circular(999),
-        border: selected
-            ? Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.22)
-                    : Colors.white.withValues(alpha: 0.95),
-              )
-            : null,
-        boxShadow: selected
-            ? <BoxShadow>[
-                // 原型投影：0 10px 26px rgba(brandDeep, .16)
-                BoxShadow(
-                  color: isDark
-                      ? Colors.black.withValues(alpha: 0.45)
-                      : colors.brandDeep.withValues(alpha: 0.16),
-                  blurRadius: 26,
-                  offset: const Offset(0, 10),
-                ),
-                // 补一圈无偏移的柔光，让胶囊四周都有光晕而不是只看得到下沿。
-                BoxShadow(
-                  color: isDark
-                      ? colors.brand.withValues(alpha: 0.10)
-                      : colors.brandDeep.withValues(alpha: 0.08),
-                  blurRadius: 12,
-                ),
-              ]
-            : null,
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: collapsed ? 0 : 11,
-          vertical: 12,
-        ),
-        child: Row(
-          mainAxisAlignment:
-              collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
-          children: <Widget>[
-            Icon(
-              selected ? entry.selectedIcon : entry.icon,
-              size: 19,
-              color: iconColor,
-            ),
-            if (!collapsed) ...<Widget>[
-              const SizedBox(width: 11),
-              Flexible(
-                child: Text(
-                  entry.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: textColor,
-                  ),
-                ),
-              ),
-            ],
-          ],
+    final Widget capsule = Material(
+      color: selected ? colors.accentSoft : Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: selected ? colors.accentSoftBorder : Colors.transparent,
+          width: 0.8,
         ),
       ),
-    );
-    final Widget tappable = Material(
-      color: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         focusNode: focusNode,
         onFocusChange: onFocusChange,
-        customBorder: const StadiumBorder(),
-        hoverColor: isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : Colors.white.withValues(alpha: 0.45),
-        child: capsule,
+        hoverColor: colors.brand.withValues(alpha: 0.07),
+        splashColor: colors.brand.withValues(alpha: 0.10),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: collapsed ? 0 : 10,
+            vertical: 11,
+          ),
+          child: Row(
+            mainAxisAlignment: collapsed
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.start,
+            children: <Widget>[
+              if (!collapsed)
+                Container(
+                  width: 3,
+                  height: 16,
+                  margin: const EdgeInsets.only(right: 8),
+                  decoration: BoxDecoration(
+                    color: selected ? colors.brand : Colors.transparent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              Icon(
+                selected ? entry.selectedIcon : entry.icon,
+                size: 19,
+                color: iconColor,
+              ),
+              if (!collapsed) ...<Widget>[
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    entry.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      height: 1.2,
+                      fontWeight:
+                          selected ? FontWeight.w700 : FontWeight.w500,
+                      color: textColor,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       child: Semantics(
         button: true,
         selected: selected,
         label: entry.label,
         child: collapsed
-            ? Tooltip(message: entry.label, child: tappable)
-            : tappable,
+            ? Tooltip(message: entry.label, child: capsule)
+            : capsule,
       ),
     );
   }

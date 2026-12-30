@@ -1,6 +1,6 @@
 # PR 与 master 推送的静态检查与单元测试。
-# 另有一个 Linux release 构建门禁：只验证桌面工具链与 Go 桥接能编出包，
-# 不接触签名与 Release。
+# 另有两个桌面构建门禁：Linux 验证桌面工具链与 Go 桥接能编出包，
+# Windows 验证 runner 原生代码并产出便携 zip（不接触签名与 Release）。
 
 name: CI
 
@@ -74,3 +74,29 @@ jobs:
           flutter build linux --release
           # Go 桥接库必须真的进了 bundle，否则「构建成功」但装出来是空壳。
           test -f build/linux/x64/release/bundle/lib/libopenhongguo.so
+
+  build-windows:
+    name: Build Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      # 与 release.yml 的 windows job 共用打包脚本；CI 未装 Inno Setup 时
+      # 脚本会跳过安装器、只产出便携 zip。
+      - name: Build and package
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File tool/package_windows.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-ci
+          path: dist/*-windows-x64.zip
+          if-no-files-found: error

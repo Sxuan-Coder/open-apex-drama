@@ -14,6 +14,7 @@ import '../app_state/cast_prefs.dart';
 import '../app_state/playback_prefs.dart';
 import '../app_state/profile.dart';
 import '../app_state/tv_prefs.dart';
+import '../app_state/ui_scale.dart';
 import '../app_state/update_channel_prefs.dart';
 import '../providers/data_providers.dart';
 import '../providers/sync_providers.dart';
@@ -136,6 +137,133 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  /// 界面缩放行：桌面端把整套界面（文字、图标、间距、弹层）等比放大，
+  /// 供 4K / 带鱼屏在系统缩放 100% 下偏小时使用；点开选择档位。
+  Widget _uiScaleTile({bool showDivider = false}) {
+    return ValueListenableBuilder<UiScaleOption>(
+      valueListenable: uiScaleOptionNotifier,
+      builder: (BuildContext context, UiScaleOption option, _) => SettingTile(
+        icon: Icons.zoom_in_rounded,
+        title: '界面缩放',
+        value: option.label,
+        showDivider: showDivider,
+        onTap: () => _pickUiScale(context),
+      ),
+    );
+  }
+
+  Future<void> _pickUiScale(BuildContext context) async {
+    final UiScaleOption current = uiScaleOptionNotifier.value;
+    final UiScaleOption? picked = await showModalBottomSheet<UiScaleOption>(
+      context: context,
+      backgroundColor: context.colors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (BuildContext sheetContext) {
+        final AppColors colors = sheetContext.colors;
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 4),
+                  child: Text(
+                    '界面缩放',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 12),
+                  child: Text(
+                    '文字、图标与间距整体等比放大，立即生效并记住选择',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.3,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
+                for (final UiScaleOption option in UiScaleOption.values)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: option == current
+                          ? colors.accentSoft
+                          : colors.surfaceMuted,
+                      borderRadius: BorderRadius.circular(12),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => Navigator.of(sheetContext).pop(option),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      option.label,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: option == current
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: option == current
+                                            ? colors.accentText
+                                            : colors.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      option.description,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        height: 1.3,
+                                        color: colors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (option == current) ...<Widget>[
+                                const SizedBox(width: 8),
+                                Icon(
+                                  Icons.check_rounded,
+                                  size: 18,
+                                  color: colors.accentText,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (picked != null) {
+      await saveUiScale(picked);
+    }
   }
 
   /// 播放设置右侧摘要：当前倍速 + 默认清晰度，方便一眼看出播放偏好。
@@ -411,7 +539,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       children: <Widget>[
                   SettingsGroup(
-                    children: <Widget>[_appearanceTile()],
+                    children: <Widget>[
+                      _appearanceTile(showDivider: uiScaleSupported),
+                      if (uiScaleSupported) _uiScaleTile(),
+                    ],
                   ),
                   const SizedBox(height: 16),
                   SettingsGroup(
@@ -686,6 +817,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         SettingsGroup(
           children: <Widget>[
             _appearanceTile(showDivider: true),
+            if (uiScaleSupported) _uiScaleTile(showDivider: true),
             SettingTile(
               icon: Icons.notifications_none_rounded,
               title: '消息通知',

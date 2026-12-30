@@ -52,7 +52,7 @@ class DramaCard extends StatelessWidget {
           '${drama.rating > 0 ? '，评分${drama.ratingLabel}' : ''}',
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -60,22 +60,29 @@ class DramaCard extends StatelessWidget {
               child: Container(
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: colors.hairline.withValues(alpha: 0.7),
-                    width: 0.8,
-                  ),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: colors.shadow,
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: colors.hairline, width: 0.8),
                 ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   child: Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
                       PosterArtwork(drama: drama),
                       if (showBadge && topLeftBadge != null)
                         Positioned(
-                          top: 7,
-                          left: 7,
+                          top: 8,
+                          left: 8,
                           child: _Tag(
                             label: topLeftBadge,
                             background: colors.brandStrong,
@@ -85,12 +92,12 @@ class DramaCard extends StatelessWidget {
                       // 上游 episodeCount 缺失（0）时隐藏角标，避免「全0集」。
                       if (showBadge && drama.episodes > 0)
                         Positioned(
-                          left: 7,
-                          bottom: 7,
+                          left: 8,
+                          bottom: 8,
                           child: _Tag(
                             label: episodeBadge,
-                            background: Colors.black.withValues(alpha: 0.52),
-                            foreground: Colors.white.withValues(alpha: 0.92),
+                            background: Colors.black.withValues(alpha: 0.56),
+                            foreground: Colors.white.withValues(alpha: 0.94),
                           ),
                         ),
                     ],

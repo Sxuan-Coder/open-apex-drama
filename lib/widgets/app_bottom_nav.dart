@@ -142,24 +142,29 @@ class _NavItem extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              AnimatedScale(
-                scale: selected ? 1.05 : 1,
+              AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOutCubic,
+                width: 40,
+                height: 25,
+                decoration: BoxDecoration(
+                  color: selected ? colors.accentSoft : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
                 child: Icon(
                   selected ? entry.selectedIcon : entry.icon,
-                  size: 23,
+                  size: 21,
                   color: color,
                 ),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 2),
               AnimatedDefaultTextStyle(
                 duration: const Duration(milliseconds: 180),
                 style: TextStyle(
                   fontSize: 10.5,
                   height: 1.1,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: color,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? colors.accentText : color,
                 ),
                 child: Text(entry.label),
               ),

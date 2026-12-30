@@ -11,6 +11,7 @@ import '../providers/data_providers.dart';
 import '../theme/app_colors.dart';
 import '../widgets/ambient_glow.dart';
 import '../widgets/app_icon_button.dart';
+import '../widgets/app_pill_button.dart';
 import '../widgets/carousel_key_handler.dart';
 import '../widgets/drama_card.dart';
 import '../widgets/page_layout.dart';
@@ -166,6 +167,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
             ),
+            // 桌面宽窗的编辑式欢迎横幅：移动端没有这一块（轮播已占首屏）。
+            if (_wideLayout)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(horizontal, 14, horizontal, 0),
+                  child: _DesktopHeroBanner(onOpenRank: _openRank),
+                ),
+              ),
             if (feedValue != null && feedValue.isFallback)
               SliverToBoxAdapter(
                 child: Padding(
@@ -266,6 +275,110 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
             const SliverToBoxAdapter(child: SizedBox(height: 26)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 桌面宽窗顶部的编辑式欢迎横幅：深蓝渐变卡 + 一句引导 + 主行动按钮。
+class _DesktopHeroBanner extends StatelessWidget {
+  const _DesktopHeroBanner({required this.onOpenRank});
+
+  final VoidCallback onOpenRank;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        height: 128,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[colors.brandDeep, colors.brand],
+          ),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Positioned(
+              right: -36,
+              top: -54,
+              child: Container(
+                width: 190,
+                height: 190,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.08),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 74,
+              bottom: -72,
+              child: Container(
+                width: 150,
+                height: 150,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.06),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 0, 22, 0),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          '今天想看点什么？',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 21,
+                            height: 1.25,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.2,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '从全站热播榜与每日更新里挑一部好剧，直接开看',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.3,
+                            color: Colors.white.withValues(alpha: 0.82),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  AppPillButton(
+                    label: '看看热播榜',
+                    icon: Icons.emoji_events_rounded,
+                    onPressed: onOpenRank,
+                    tone: AppButtonTone.white,
+                    height: 38,
+                    horizontalPadding: 16,
+                    radius: 10,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -407,23 +520,33 @@ class _HomeTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
     return Row(
       children: <Widget>[
         Expanded(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: Row(
-              children: <Widget>[
-                for (int i = 0; i < _HomeScreenState._tabs.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 18),
-                    child: _TopTab(
-                      label: _HomeScreenState._tabs[i],
-                      selected: i == selectedIndex,
-                      onTap: () => onSelect(i),
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: colors.surfaceMuted.withValues(alpha: 0.82),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: <Widget>[
+                  for (int i = 0; i < _HomeScreenState._tabs.length; i++)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        right: i == _HomeScreenState._tabs.length - 1 ? 0 : 2,
+                      ),
+                      child: _TopTab(
+                        label: _HomeScreenState._tabs[i],
+                        selected: i == selectedIndex,
+                        onTap: () => onSelect(i),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -468,36 +591,32 @@ class _TopTab extends StatelessWidget {
       selected: selected,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 7),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                style: TextStyle(
-                  fontSize: selected ? 19 : 14.5,
-                  height: 1.25,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                  color: selected ? colors.textPrimary : colors.textSecondary,
-                  letterSpacing: 0.1,
-                ),
-                child: Text(label),
-              ),
-              const SizedBox(height: 4),
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                width: selected ? 16 : 0,
-                height: 3,
-                decoration: BoxDecoration(
-                  color: colors.brand,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ],
+        borderRadius: BorderRadius.circular(9),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? colors.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+            boxShadow: selected
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: colors.shadow,
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.2,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? colors.textPrimary : colors.textSecondary,
+            ),
           ),
         ),
       ),
@@ -667,7 +786,7 @@ class _HeroPage extends StatelessWidget {
                         fontSize: 11.5,
                         height: 1.2,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFFFFB199),
+                        color: Color(0xFFA9C2FF),
                       ),
                     ),
                     _Dot(),

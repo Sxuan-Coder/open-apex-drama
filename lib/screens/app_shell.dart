@@ -281,8 +281,8 @@ class _AppShellState extends ConsumerState<AppShell> {
               body: wide
                   ? Stack(
                       children: <Widget>[
-                        // 光晕铺满全窗，玻璃侧边栏背后取色用的就是这层；
-                        // 内容页各自的 AmbientGlow 会盖住内容区，不受影响。
+                        // 整窗铺一层很淡的冷色柔光底；内容页各自的 AmbientGlow
+                        // 会盖住内容区，侧边栏是不透明的 navBar 面色，不受影响。
                         const Positioned.fill(child: AmbientGlowBackdrop()),
                         Row(
                           children: <Widget>[

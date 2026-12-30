@@ -121,7 +121,18 @@ abstract final class AppTheme {
       dividerColor: palette.hairline,
       textTheme: textTheme,
       extensions: <ThemeExtension<dynamic>>[palette],
-      splashFactory: InkSparkle.splashFactory,
+      splashFactory: InkRipple.splashFactory,
+      hoverColor: palette.brand.withValues(alpha: 0.06),
+      dividerTheme: DividerThemeData(
+        color: palette.hairline,
+        thickness: 0.8,
+        space: 1,
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: palette.brand,
+        selectionColor: palette.brand.withValues(alpha: 0.22),
+        selectionHandleColor: palette.brand,
+      ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith<Color>((
           Set<WidgetState> states,

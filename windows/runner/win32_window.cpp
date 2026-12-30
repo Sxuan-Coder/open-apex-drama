@@ -156,7 +156,12 @@ bool Win32Window::Create(const std::wstring& title, const RECT& bounds,
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  return ShowWindow(window_handle_,
+                    start_maximized_ ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
+}
+
+void Win32Window::SetStartMaximized(bool maximized) {
+  start_maximized_ = maximized;
 }
 
 // static

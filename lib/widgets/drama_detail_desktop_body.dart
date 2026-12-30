@@ -164,14 +164,26 @@ class _LeftInfoPanel extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                width: 126,
-                height: 176,
-                child: PosterArtwork(
-                  drama: drama,
-                  variant: PosterVariant.full,
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: palette.posterShadow,
+                    blurRadius: 22,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(
+                  width: 126,
+                  height: 176,
+                  child: PosterArtwork(
+                    drama: drama,
+                    variant: PosterVariant.full,
+                  ),
                 ),
               ),
             ),
@@ -427,7 +439,7 @@ class _RightEpisodePanelState extends State<_RightEpisodePanel> {
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: palette.hairline,
           width: 0.8,
@@ -573,7 +585,15 @@ class _RightEpisodePanelState extends State<_RightEpisodePanel> {
                       color: active
                           ? palette.episodeSelectedBg
                           : palette.surfaceMuted,
-                      borderRadius: BorderRadius.circular(10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        side: BorderSide(
+                          color: active
+                              ? Colors.transparent
+                              : palette.hairline.withValues(alpha: 0.65),
+                          width: 0.8,
+                        ),
+                      ),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: () => widget.onSelectEpisode(ep),

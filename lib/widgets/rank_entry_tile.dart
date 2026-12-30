@@ -30,12 +30,22 @@ class DramaRankTile extends StatelessWidget {
         drama.title,
         if (entry.score.isNotEmpty) entry.score,
       ].join('，'),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          child: Row(
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: colors.hairline, width: 0.8),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+              child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
               RankNumber(rank: entry.rank),
@@ -109,12 +119,22 @@ class DramaRankTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Icon(
-                Icons.play_circle_outline_rounded,
-                size: 24,
-                color: colors.textTertiary,
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: colors.accentSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.play_arrow_rounded,
+                  size: 18,
+                  color: colors.brand,
+                ),
               ),
             ],
+          ),
+            ),
           ),
         ),
       ),
@@ -147,9 +167,15 @@ class ActorRankTile extends StatelessWidget {
         ...details,
         if (entry.intro.isNotEmpty) entry.intro,
       ].join('，'),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: colors.hairline, width: 0.8),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+          child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
             RankNumber(rank: entry.rank),
@@ -207,6 +233,7 @@ class ActorRankTile extends StatelessWidget {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

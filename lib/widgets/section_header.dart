@@ -53,18 +53,31 @@ class SectionHeader extends StatelessWidget {
 
     return Row(
       children: <Widget>[
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 17.5,
-            height: 1.25,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.1,
-            color: colors.textPrimary,
+        Container(
+          width: 4,
+          height: 17,
+          decoration: BoxDecoration(
+            color: colors.brand,
+            borderRadius: BorderRadius.circular(2),
           ),
         ),
-        const Spacer(),
-        if (trailingWidget != null)
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 18,
+              height: 1.25,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.2,
+              color: colors.textPrimary,
+            ),
+          ),
+        ),
+        if (trailingWidget != null) ...<Widget>[
+          const SizedBox(width: 8),
           if (onTrailingTap != null)
             InkWell(
               onTap: onTrailingTap,
@@ -76,6 +89,7 @@ class SectionHeader extends StatelessWidget {
             )
           else
             trailingWidget,
+        ],
       ],
     );
   }

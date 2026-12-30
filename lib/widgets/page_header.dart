@@ -22,26 +22,26 @@ class PageHeader extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: SizedBox(
-        height: 56,
+        height: 58,
         width: double.infinity,
         child: Stack(
           alignment: Alignment.center,
           children: <Widget>[
             if (showBack)
               Positioned(
-                left: 8,
+                left: 10,
                 child: IconButton(
                   tooltip: '返回',
                   onPressed: onBack ?? () => Navigator.of(context).maybePop(),
                   icon: Icon(
                     Icons.arrow_back_ios_new_rounded,
-                    size: 19,
+                    size: 18,
                     color: colors.textPrimary,
                   ),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints.tightFor(
-                    width: 44,
-                    height: 44,
+                    width: 40,
+                    height: 40,
                   ),
                 ),
               ),
@@ -53,9 +53,10 @@ class PageHeader extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 17,
+                  fontSize: 18,
                   height: 1.2,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.2,
                   color: colors.textPrimary,
                 ),
               ),

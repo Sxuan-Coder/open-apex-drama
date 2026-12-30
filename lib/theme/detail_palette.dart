@@ -87,7 +87,7 @@ class DetailPalette {
         accentText: colors.accentText,
         accentSoft: colors.accentSoft,
         accentSoftBorder: colors.accentSoftBorder,
-        chipSelectedBg: const Color(0xFFE6E4EA),
+        chipSelectedBg: const Color(0xFFE4EAF7),
         chipSelectedFg: AppTokens.immersiveAccentDeep,
         episodeSelectedBg: AppTokens.immersiveAccentDeep,
         episodeSelectedFg: colors.onBrand,

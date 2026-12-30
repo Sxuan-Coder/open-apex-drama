@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-/// Filter chip. Selected state uses the solid brand fill (orange in light mode,
-/// rose in dark) exactly like both prototypes.
+/// Filter chip. Selected uses the tinted brand surface (soft blue fill +
+/// brand-tinted border and text) so selected filters stay calm next to posters.
 class SoftChip extends StatelessWidget {
   const SoftChip({
     super.key,
@@ -31,7 +31,7 @@ class SoftChip extends StatelessWidget {
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? colors.brandStrong : colors.surface,
+        color: selected ? colors.accentSoft : colors.surface,
         borderRadius: BorderRadius.circular(radius),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -45,7 +45,9 @@ class SoftChip extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(radius),
               border: Border.all(
-                color: selected ? Colors.transparent : colors.hairline,
+                color: selected
+                    ? colors.accentSoftBorder
+                    : colors.hairline,
                 width: 0.8,
               ),
             ),
@@ -55,7 +57,7 @@ class SoftChip extends StatelessWidget {
                 fontSize: dense ? 11.5 : 12.5,
                 height: 1.2,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? colors.onBrand : colors.textSecondary,
+                color: selected ? colors.accentText : colors.textSecondary,
               ),
             ),
           ),

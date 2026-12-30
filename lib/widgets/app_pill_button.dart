@@ -55,9 +55,9 @@ class AppPillButton extends StatelessWidget {
         gradient = colors.brandGradient;
         shadows = <BoxShadow>[
           BoxShadow(
-            color: colors.brand.withValues(alpha: context.isDark ? 0.30 : 0.22),
-            blurRadius: 18,
-            offset: const Offset(0, 7),
+            color: colors.brand.withValues(alpha: context.isDark ? 0.26 : 0.18),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
           ),
         ];
       case AppButtonTone.tonal:
@@ -65,7 +65,7 @@ class AppPillButton extends StatelessWidget {
         background = colors.accentSoft;
         border = Border.all(color: colors.accentSoftBorder, width: 0.8);
       case AppButtonTone.white:
-        foreground = const Color(0xFF171210);
+        foreground = const Color(0xFF111827);
         background = Colors.white;
       case AppButtonTone.gold:
         foreground = const Color(0xFF4A2D00);

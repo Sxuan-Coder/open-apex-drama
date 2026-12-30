@@ -26,6 +26,9 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  // Saves the main window's normal bounds + maximized state.
+  void SaveWindowPlacement(HWND hwnd);
+
   HWND caption_pin_ = nullptr;
   std::unique_ptr<MiniPlayerWindow> mini_player_;
   // Boss key (issue #159): global hotkey channel, kept as a member so the
@@ -34,6 +37,11 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<>> boss_channel_;
   bool boss_registered_ = false;
   static constexpr int kBossHotKeyId = 0xB055;
+
+  // Main-window placement state (persisted via window_placement).
+  RECT normal_bounds_{};
+  bool has_normal_bounds_ = false;
+  bool last_maximized_ = false;
 
   // The project to run.
   flutter::DartProject project_;

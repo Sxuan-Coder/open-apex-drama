@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-/// Ambient color wash behind tab pages.
+/// Page background: a calm flat canvas with two very quiet corner washes.
 ///
-/// Light mode gets the warm peach glow of the first prototype; dark mode gets
-/// a much quieter rose vignette on near-black, matching the new prototype.
+/// The redesign drops the heavy "liquid glass" glow in favour of a clean
+/// porcelain/navy canvas so posters and typography carry the page.
 class AmbientGlow extends StatelessWidget {
   const AmbientGlow({super.key, required this.child, this.bottomGlow = false});
 
@@ -24,8 +24,7 @@ class AmbientGlow extends StatelessWidget {
   }
 }
 
-/// 供宽窗外壳铺底：光晕铺满整个窗口（含玻璃侧边栏身后区域），
-/// 侧边栏在其上叠半透明渐变做出液态玻璃感。
+/// 供宽窗外壳铺底：整窗统一底色 + 右上角一抹冷色柔光。
 /// 内容页自身的 AmbientGlow 会再画一遍（其不透明 page 底色会盖住
 /// 内容区这层），所以内容区视觉不变。
 class AmbientGlowBackdrop extends StatelessWidget {
@@ -36,27 +35,25 @@ class AmbientGlowBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
-    final double strength = context.isDark ? 0.62 : 1;
+    final bool isDark = context.isDark;
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
         ColoredBox(color: colors.page),
         Positioned(
-          top: -190,
-          right: -120,
+          top: -300,
+          right: -180,
           child: _Glow(
-            size: 360,
-            color: colors.glowPrimary.withValues(alpha: strength),
+            size: 620,
+            color: colors.glowPrimary.withValues(alpha: isDark ? 0.9 : 1),
           ),
         ),
         Positioned(
-          bottom: -210,
-          left: -150,
+          bottom: -320,
+          left: -220,
           child: _Glow(
-            size: 440,
-            color: colors.glowSecondary.withValues(
-              alpha: context.isDark ? 0.45 : 1,
-            ),
+            size: 560,
+            color: colors.glowSecondary.withValues(alpha: isDark ? 0.75 : 0.8),
           ),
         ),
       ],

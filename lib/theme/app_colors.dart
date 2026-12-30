@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 /// Semantic color tokens for the app.
 ///
-/// Light mode keeps the warm "red paper" palette of the first prototype;
-/// dark mode follows the newer near-black + rose design language. Every
-/// surface, text and brand color is provided here so no screen needs to
+/// "Frost & Ink" palette: light mode is a cool porcelain fog with cobalt-blue
+/// accents; dark mode is a deep navy-ink canvas with glacier-blue accents.
+/// Every surface, text and brand color is provided here so no screen needs to
 /// hard code a theme-specific color.
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
@@ -42,7 +42,8 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color textTertiary;
   final Color hairline;
 
-  /// Primary action / selection color. Warm orange in light mode, rose in dark.
+  /// Primary action / selection color. Cobalt blue in light mode, glacier
+  /// blue in dark mode.
   final Color brand;
   final Color brandBright;
 
@@ -78,53 +79,53 @@ class AppColors extends ThemeExtension<AppColors> {
   );
 
   static const AppColors light = AppColors(
-    page: Color(0xFFFFF8F3),
+    page: Color(0xFFF3F5F9),
     surface: Color(0xFFFFFFFF),
-    surfaceMuted: Color(0xFFF7EFE8),
-    navBar: Color(0xFFFFFCFA),
-    textPrimary: Color(0xFF1D1917),
-    textSecondary: Color(0xFF6F635C),
-    textTertiary: Color(0xFF7E7066),
-    hairline: Color(0xFFF0E5DD),
-    brand: Color(0xFFF04A15),
-    brandBright: Color(0xFFFF7A3D),
-    brandStrong: Color(0xFFD0410E),
-    brandDeep: Color(0xFFC63C0F),
+    surfaceMuted: Color(0xFFEAEEF5),
+    navBar: Color(0xFFFFFFFF),
+    textPrimary: Color(0xFF111827),
+    textSecondary: Color(0xFF4B5565),
+    textTertiary: Color(0xFF6B7689),
+    hairline: Color(0xFFE2E7F0),
+    brand: Color(0xFF2F5BF6),
+    brandBright: Color(0xFF5B80FF),
+    brandStrong: Color(0xFF2346D8),
+    brandDeep: Color(0xFF1B39B8),
     onBrand: Color(0xFFFFFFFF),
-    accentText: Color(0xFFC63C0F),
-    accentSoft: Color(0xFFFFEDE2),
-    accentSoftBorder: Color(0xFFFFD8C4),
-    goldText: Color(0xFF8A5A12),
-    goldSoft: Color(0xFFFFF3DD),
-    rankGold: Color(0xFFC98A35),
-    shadow: Color(0x14000000),
-    glowPrimary: Color(0x2EFF6A3D),
-    glowSecondary: Color(0x24FFB067),
+    accentText: Color(0xFF2346D8),
+    accentSoft: Color(0xFFE8EEFF),
+    accentSoftBorder: Color(0xFFC9D7FF),
+    goldText: Color(0xFF8A6414),
+    goldSoft: Color(0xFFFFF4DC),
+    rankGold: Color(0xFFC28A33),
+    shadow: Color(0x140B1B3A),
+    glowPrimary: Color(0x1A2F5BF6),
+    glowSecondary: Color(0x1400A3C7),
   );
 
   static const AppColors dark = AppColors(
-    page: Color(0xFF0B0B0E),
-    surface: Color(0xFF16161B),
-    surfaceMuted: Color(0xFF222228),
-    navBar: Color(0xFF0E0E12),
-    textPrimary: Color(0xFFF5F3F5),
-    textSecondary: Color(0xFFA7A3AD),
-    textTertiary: Color(0xFF85818C),
-    hairline: Color(0xFF26262D),
-    brand: Color(0xFFFF3B5C),
-    brandBright: Color(0xFFFF6B85),
-    brandStrong: Color(0xFFD91B41),
-    brandDeep: Color(0xFFE01F45),
+    page: Color(0xFF0A0D14),
+    surface: Color(0xFF121824),
+    surfaceMuted: Color(0xFF1A2233),
+    navBar: Color(0xFF0D1119),
+    textPrimary: Color(0xFFF2F6FC),
+    textSecondary: Color(0xFF9DA9BE),
+    textTertiary: Color(0xFF7C889E),
+    hairline: Color(0xFF232D42),
+    brand: Color(0xFF5C8AFF),
+    brandBright: Color(0xFF8AAEFF),
+    brandStrong: Color(0xFF3563EB),
+    brandDeep: Color(0xFF2A4FC4),
     onBrand: Color(0xFFFFFFFF),
-    accentText: Color(0xFFFF8FA0),
-    accentSoft: Color(0xFF2A1219),
-    accentSoftBorder: Color(0xFF4A1E2B),
-    goldText: Color(0xFFF0C078),
-    goldSoft: Color(0xFF2A2114),
-    rankGold: Color(0xFFF0B45C),
-    shadow: Color(0x33000000),
-    glowPrimary: Color(0x33FF3B5C),
-    glowSecondary: Color(0x1FFF6B85),
+    accentText: Color(0xFF9DB8FF),
+    accentSoft: Color(0xFF16223E),
+    accentSoftBorder: Color(0xFF2A3D68),
+    goldText: Color(0xFFF0C680),
+    goldSoft: Color(0xFF2B2214),
+    rankGold: Color(0xFFF2B45E),
+    shadow: Color(0x40000000),
+    glowPrimary: Color(0x2E5C8AFF),
+    glowSecondary: Color(0x1F2FB8E0),
   );
 
   @override
@@ -242,23 +243,24 @@ abstract final class AppTokens {
   );
 
   /// Detail and player deliberately stay dark in both themes.
-  static const Color playerBackground = Color(0xFF09090B);
-  static const Color detailBackground = Color(0xFF0B0B0E);
-  static const Color immersiveSurface = Color(0xFF141418);
-  static const Color immersiveSurfaceRaised = Color(0xFF1C1C22);
-  static const Color immersiveHairline = Color(0xFF2A2A31);
+  static const Color playerBackground = Color(0xFF07090D);
+  static const Color detailBackground = Color(0xFF0A0D14);
+  static const Color immersiveSurface = Color(0xFF121824);
+  static const Color immersiveSurfaceRaised = Color(0xFF1A2233);
+  static const Color immersiveHairline = Color(0xFF242F45);
   static const Color immersiveTextSecondary = Color(0xB3FFFFFF);
   static const Color immersiveTextTertiary = Color(0x8AFFFFFF);
-  static const Color immersiveAccent = Color(0xFFFF3B5C);
-  static const Color immersiveAccentBright = Color(0xFFFF7A93);
+  static const Color immersiveAccent = Color(0xFF5C8AFF);
+  static const Color immersiveAccentBright = Color(0xFF8FB0FF);
 
-  /// Rose used for small text on a light chip inside the dark detail page.
-  static const Color immersiveAccentDeep = Color(0xFFC91036);
+  /// Deep cobalt used for small text on a light chip inside the dark detail
+  /// page, and for the solid selected episode tile.
+  static const Color immersiveAccentDeep = Color(0xFF2B4FC9);
 
   static const double pagePadding = 16;
   static const double maxContentWidth = 720;
-  static const double cardRadius = 18;
-  static const double smallRadius = 12;
+  static const double cardRadius = 16;
+  static const double smallRadius = 10;
 }
 
 extension AppColorsContext on BuildContext {
