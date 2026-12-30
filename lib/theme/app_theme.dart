@@ -121,7 +121,7 @@ abstract final class AppTheme {
       dividerColor: palette.hairline,
       textTheme: textTheme,
       extensions: <ThemeExtension<dynamic>>[palette],
-      splashFactory: InkRipple.splashFactory,
+      splashFactory: InkSparkle.splashFactory,
       hoverColor: palette.brand.withValues(alpha: 0.06),
       dividerTheme: DividerThemeData(
         color: palette.hairline,

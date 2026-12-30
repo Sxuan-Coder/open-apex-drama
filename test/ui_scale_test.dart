@@ -52,6 +52,7 @@ void main() {
     Size? seenSize;
     double? seenDpr;
     int taps = 0;
+    const Key boxKey = Key('ui-scale-tap-target');
     await tester.pumpWidget(
       MaterialApp(
         builder: (BuildContext context, Widget? child) =>
@@ -61,10 +62,14 @@ void main() {
             seenSize = MediaQuery.sizeOf(context);
             seenDpr = MediaQuery.devicePixelRatioOf(context);
             return Scaffold(
-              body: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => taps += 1,
-                child: const SizedBox.expand(),
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: GestureDetector(
+                  key: boxKey,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => taps += 1,
+                  child: const SizedBox(width: 200, height: 100),
+                ),
               ),
             );
           },
@@ -77,8 +82,25 @@ void main() {
     expect(seenSize!.height, closeTo(900 / 1.3, 0.01));
     expect(seenDpr, closeTo(1.3, 0.001));
 
-    // 点击落在放大后的右下区域，命中要穿过 FittedBox 映射回逻辑坐标。
-    await tester.tapAt(const Offset(1200, 800));
+    // 200×100 的控件经 1.3 倍缩放后，绘制边界应为 260×130。
+    final RenderBox control = tester.renderObject<RenderBox>(
+      find.byKey(boxKey),
+    );
+    final Rect drawn = Rect.fromPoints(
+      control.localToGlobal(Offset.zero),
+      control.localToGlobal(control.size.bottomRight(Offset.zero)),
+    );
+    expect(drawn.left, closeTo(0, 0.01));
+    expect(drawn.top, closeTo(0, 0.01));
+    expect(drawn.width, closeTo(260, 0.01));
+    expect(drawn.height, closeTo(130, 0.01));
+
+    // 落在放大后的区域（如 240,120）命中；该点在未缩放控件 200×100 之外，
+    // 若只改 MediaQuery 而未真正放大绘制，这里不会触发点击。
+    await tester.tapAt(const Offset(240, 120));
+    expect(taps, 1);
+    // 超出放大后的边界（260×130）则不应命中。
+    await tester.tapAt(const Offset(280, 150));
     expect(taps, 1);
   });
 

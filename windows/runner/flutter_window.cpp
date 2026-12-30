@@ -73,6 +73,25 @@ SIZE FitToBounds(SIZE size, LONG max_w, LONG max_h) {
   return {std::max<LONG>(1, static_cast<LONG>(std::lround(size.cx * scale))),
           std::max<LONG>(1, static_cast<LONG>(std::lround(size.cy * scale)))};
 }
+
+// 播放页全屏（window_manager setFullScreen）会把无边框窗口铺满整个显示器，
+// 这不是用户想要的普通窗口尺寸；此时不能覆盖保存的 normal bounds，否则退出
+// 全屏/关闭应用后，下次启动会恢复成全屏大小。
+bool CoversFullMonitor(HWND hwnd) {
+  RECT rect{};
+  if (!GetWindowRect(hwnd, &rect)) {
+    return false;
+  }
+  HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  if (!monitor || !GetMonitorInfoW(monitor, &info)) {
+    return false;
+  }
+  return rect.left <= info.rcMonitor.left && rect.top <= info.rcMonitor.top &&
+         rect.right >= info.rcMonitor.right &&
+         rect.bottom >= info.rcMonitor.bottom;
+}
 }  // namespace
 
 // Host the existing Flutter view in a second HWND. Windows retains both the
@@ -549,7 +568,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       if (wparam == SIZE_MAXIMIZED) {
         last_maximized_ = true;
       } else if (wparam == SIZE_RESTORED && IsWindowVisible(hwnd) &&
-                 !IsIconic(hwnd)) {
+                 !IsIconic(hwnd) && !CoversFullMonitor(hwnd)) {
         last_maximized_ = false;
         RECT rect{};
         if (GetWindowRect(hwnd, &rect)) {
@@ -559,7 +578,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
       break;
     case WM_MOVE:
-      if (IsWindowVisible(hwnd) && !IsZoomed(hwnd) && !IsIconic(hwnd)) {
+      if (IsWindowVisible(hwnd) && !IsZoomed(hwnd) && !IsIconic(hwnd) &&
+          !CoversFullMonitor(hwnd)) {
         RECT rect{};
         if (GetWindowRect(hwnd, &rect)) {
           normal_bounds_ = rect;
@@ -594,7 +614,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 }
 
 void FlutterWindow::SaveWindowPlacement(HWND hwnd) {
-  if (IsWindowVisible(hwnd) && !IsIconic(hwnd) && !IsZoomed(hwnd)) {
+  if (IsWindowVisible(hwnd) && !IsIconic(hwnd) && !IsZoomed(hwnd) &&
+      !CoversFullMonitor(hwnd)) {
     RECT rect{};
     if (GetWindowRect(hwnd, &rect)) {
       normal_bounds_ = rect;

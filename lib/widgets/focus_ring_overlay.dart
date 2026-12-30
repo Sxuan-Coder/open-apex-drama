@@ -118,8 +118,25 @@ class _FocusRingOverlayState extends State<FocusRingOverlay> {
     if (ctx != null && showRing && !_isTextInput(ctx)) {
       final RenderObject? ro = ctx.findRenderObject();
       if (ro is RenderBox && ro.attached && ro.hasSize && ro.size.isFinite) {
-        final Offset topLeft = ro.localToGlobal(Offset.zero);
-        final Rect rect = topLeft & ro.size;
+        // 描边画在本层（Navigator 外、UiScaleScope 外）的坐标系里。界面缩放
+        // 由内层 FittedBox 放大，只取 origin 用未缩放的 ro.size 会得到缩小
+        // 的框；把 origin 与右下角都映射到本层坐标系保留完整的放大后边界。
+        final RenderObject? paintSpace = context.findRenderObject();
+        final Offset topLeft;
+        final Offset bottomRight;
+        if (paintSpace is RenderBox &&
+            paintSpace.attached &&
+            paintSpace.hasSize) {
+          topLeft = ro.localToGlobal(Offset.zero, ancestor: paintSpace);
+          bottomRight = ro.localToGlobal(
+            ro.size.bottomRight(Offset.zero),
+            ancestor: paintSpace,
+          );
+        } else {
+          topLeft = ro.localToGlobal(Offset.zero);
+          bottomRight = ro.localToGlobal(ro.size.bottomRight(Offset.zero));
+        }
+        final Rect rect = Rect.fromPoints(topLeft, bottomRight);
         // 整屏大小的焦点（比如铺满的容器）画出来只会是一圈贴边的框，反而干扰。
         final Size screen = MediaQueryData.fromView(
           WidgetsBinding.instance.platformDispatcher.views.first,

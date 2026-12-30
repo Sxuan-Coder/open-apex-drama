@@ -115,25 +115,89 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget _appearanceTile({bool showDivider = false}) {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: appearanceMode,
-      builder: (BuildContext context, ThemeMode mode, _) => SettingTile(
-        icon: Icons.brightness_auto_outlined,
-        title: '外观模式',
-        showDivider: showDivider,
-        trailing: PillSegmentedControl(
-          labels: const <String>['跟随系统', '浅色模式', '深色模式'],
-          selectedIndex: switch (mode) {
-            ThemeMode.system => 0,
-            ThemeMode.light => 1,
-            ThemeMode.dark => 2,
-          },
-          segmentWidth: 68,
-          onSelected: (int index) => saveAppearance(
-            switch (index) {
-              1 => ThemeMode.light,
-              2 => ThemeMode.dark,
-              _ => ThemeMode.system,
-            },
-          ),
+      builder: (BuildContext context, ThemeMode mode, _) => LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          // 三段胶囊固定占 210px；窗口很窄（例如 400px 最小窗口 + UI 150%）
+          // 时会把标题挤到 0 宽甚至溢出，空间不足改用下拉选择器。
+          final bool compact = constraints.maxWidth < 340;
+          return SettingTile(
+            icon: Icons.brightness_auto_outlined,
+            title: '外观模式',
+            showDivider: showDivider,
+            trailing: compact
+                ? _compactAppearancePicker(context, mode)
+                : PillSegmentedControl(
+                    labels: const <String>['跟随系统', '浅色模式', '深色模式'],
+                    selectedIndex: switch (mode) {
+                      ThemeMode.system => 0,
+                      ThemeMode.light => 1,
+                      ThemeMode.dark => 2,
+                    },
+                    segmentWidth: 68,
+                    onSelected: (int index) => saveAppearance(
+                      switch (index) {
+                        1 => ThemeMode.light,
+                        2 => ThemeMode.dark,
+                        _ => ThemeMode.system,
+                      },
+                    ),
+                  ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _compactAppearancePicker(BuildContext context, ThemeMode mode) {
+    final AppColors colors = context.colors;
+    final String label = switch (mode) {
+      ThemeMode.system => '跟随系统',
+      ThemeMode.light => '浅色模式',
+      ThemeMode.dark => '深色模式',
+    };
+    return PopupMenuButton<ThemeMode>(
+      tooltip: '选择外观模式',
+      initialValue: mode,
+      onSelected: (ThemeMode selected) => saveAppearance(selected),
+      itemBuilder: (BuildContext context) => const <PopupMenuEntry<ThemeMode>>[
+        PopupMenuItem<ThemeMode>(
+          value: ThemeMode.system,
+          child: Text('跟随系统'),
+        ),
+        PopupMenuItem<ThemeMode>(
+          value: ThemeMode.light,
+          child: Text('浅色模式'),
+        ),
+        PopupMenuItem<ThemeMode>(
+          value: ThemeMode.dark,
+          child: Text('深色模式'),
+        ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: colors.surfaceMuted,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: colors.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(
+              Icons.arrow_drop_down_rounded,
+              size: 18,
+              color: colors.textSecondary,
+            ),
+          ],
         ),
       ),
     );

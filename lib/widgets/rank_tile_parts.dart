@@ -10,10 +10,10 @@ class RankNumber extends StatelessWidget {
 
   Color _color(AppColors colors) {
     if (rank == 1) {
-      return colors.brand;
+      return colors.brandStrong;
     }
     if (rank <= 3) {
-      return colors.rankGold;
+      return colors.goldText;
     }
     return colors.textTertiary;
   }
@@ -23,7 +23,7 @@ class RankNumber extends StatelessWidget {
     final AppColors colors = context.colors;
     final bool top = rank <= 3;
     final Color background = rank == 1
-        ? colors.brand
+        ? colors.brandStrong
         : top
         ? colors.goldSoft
         : Colors.transparent;
