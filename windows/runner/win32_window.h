@@ -67,6 +67,9 @@ class Win32Window {
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
+  // Returns the hosted child content HWND, or nullptr if none is attached.
+  HWND GetChildContent() const { return child_content_; }
+
   // Text color for controls drawn over the native caption.
   static COLORREF GetCaptionTextColor(HWND window);
 

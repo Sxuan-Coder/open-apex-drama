@@ -484,8 +484,8 @@ packages:
     dependency: "direct main"
     description:
       path: "bindings/flutter"
-      ref: "6d9ccfa5c179ae05fdd5ae1761a932e6b841cc1c"
-      resolved-ref: "6d9ccfa5c179ae05fdd5ae1761a932e6b841cc1c"
+      ref: a8fe54bd2699f918501cbd6d2ce53b91c8ce0b5e
+      resolved-ref: a8fe54bd2699f918501cbd6d2ce53b91c8ce0b5e
       url: "https://github.com/Sxuan-Coder/openhongguo.git"
     source: git
     version: "0.4.1"
@@ -730,7 +730,7 @@ packages:
     source: hosted
     version: "2.4.1"
   shared_preferences_platform_interface:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: shared_preferences_platform_interface
       sha256: "649dc798a33931919ea356c4305c2d1f81619ea6e92244070b520187b5140ef9"

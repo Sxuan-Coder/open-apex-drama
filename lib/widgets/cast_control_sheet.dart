@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../services/dlna/cast_controller.dart';
 import '../theme/app_colors.dart';
 import 'cast_sheet_chrome.dart';
+import 'player_sheet_anchor.dart';
 
 /// 投屏中的控制弹层：进度拖动、上一集 / 下一集、暂停 / 继续、重试、结束。
 Future<void> showCastControlSheet(
@@ -17,6 +18,7 @@ Future<void> showCastControlSheet(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    anchorPoint: playerSheetAnchor(context),
     builder: (BuildContext context) => _CastControlSheet(
       controller: controller,
       onStop: onStop,

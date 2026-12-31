@@ -10,6 +10,7 @@ import '../services/dlna/dlna_manual.dart';
 import '../theme/app_colors.dart';
 import 'cast_manual_dialog.dart';
 import 'cast_sheet_chrome.dart';
+import 'player_sheet_anchor.dart';
 
 /// 打开设备选择弹层，返回用户选中的电视；取消返回 null。
 ///
@@ -25,6 +26,7 @@ Future<DlnaDevice?> showCastDevicePicker(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    anchorPoint: playerSheetAnchor(context),
     builder: (BuildContext context) => _CastDeviceSheet(
       scan: scan ?? const DlnaDiscovery().scan,
       fetchDevice: fetchDevice ?? fetchDeviceDescription,
@@ -101,6 +103,8 @@ class _CastDeviceSheetState extends State<_CastDeviceSheet> {
   }
 
   Future<void> _addManual() async {
+    // 立放时刻意不跟着弹层挪到折痕以下：输入框会唤起键盘，键盘占下半屏，
+    // 对话框留在框架默认的上半屏才不被挤没。
     final DlnaDevice? added = await showDialog<DlnaDevice>(
       context: context,
       builder: (BuildContext context) =>

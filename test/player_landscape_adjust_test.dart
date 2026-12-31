@@ -5,6 +5,7 @@ import 'package:apexduanju/player/player_environment.dart';
 import 'package:apexduanju/providers/data_providers.dart';
 import 'package:apexduanju/screens/player_screen.dart';
 import 'package:apexduanju/theme/app_theme.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,17 +24,19 @@ void main() {
   const MethodChannel screenChannel = MethodChannel('apexduanju/screen');
   late List<FakePlatformPlayer> created;
   late List<double> brightnessSets;
+  late double brightness;
 
   setUp(() {
     created = <FakePlatformPlayer>[];
     brightnessSets = <double>[];
+    brightness = 0.5;
     landscapeVerticalGestureNotifier.value = kDefaultLandscapeVerticalGesture;
     SharedPreferences.setMockInitialValues(<String, Object>{});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(screenChannel, (call) async {
           switch (call.method) {
             case 'getBrightness':
-              return 0.5;
+              return brightness;
             case 'setBrightness':
               final Map<dynamic, dynamic> args =
                   call.arguments as Map<dynamic, dynamic>;
@@ -156,6 +159,42 @@ void main() {
 
     expect(brightnessSets, isEmpty);
     expect(openCount(), 1);
+  });
+
+  testWidgets('iOS：亮度是整块屏的系统值，每次拖动都重新读起点', (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await pumpPlayer(tester);
+      await verticalDrag(tester, const Offset(200, 200), -40);
+      await settle(tester);
+      expect(brightnessSets.last, greaterThan(0.5));
+
+      // 应用之外把亮度调暗了（控制中心、自动亮度，或 iPhone Duo 开合后
+      // 换到了另一块屏）：下一次拖动要从新的系统值起步，不能从缓存起跳。
+      brightnessSets.clear();
+      brightness = 0.2;
+      await verticalDrag(tester, const Offset(200, 200), -40);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(brightnessSets, isNotEmpty);
+      expect(brightnessSets.first, lessThan(0.35));
+      await settle(tester);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('Android：亮度是本窗口的覆盖值，沿用上次拖动的结果', (WidgetTester tester) async {
+    await pumpPlayer(tester);
+    await verticalDrag(tester, const Offset(200, 200), -40);
+    await settle(tester);
+    final double reached = brightnessSets.last;
+
+    brightnessSets.clear();
+    brightness = 0.2;
+    await verticalDrag(tester, const Offset(200, 200), -40);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(brightnessSets.first, greaterThanOrEqualTo(reached));
+    await settle(tester);
   });
 
   group('竖滑换算纯函数', () {

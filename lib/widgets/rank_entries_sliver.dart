@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/catalog.dart';
 import '../models/drama.dart';
+import 'duo_fold.dart';
 import 'rank_entry_tile.dart';
 
 /// 榜单列数：手机单列，≥720 双列，≥1160 三列。
@@ -32,6 +33,10 @@ class RankEntriesSliver extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final int columns = rankColumns(MediaQuery.sizeOf(context).width);
+    // 半折时两列分居折痕两侧；单列与三列照常。
+    final DuoFoldSplit? fold = columns == 2
+        ? duoFoldSplitInPane(context, margin: horizontalPadding)
+        : null;
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(horizontalPadding, 6, horizontalPadding, 0),
       sliver: SliverList(
@@ -39,17 +44,14 @@ class RankEntriesSliver extends StatelessWidget {
           final int start = index * columns;
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: DuoFoldRow(
+              fold: fold,
+              gap: 18,
               children: <Widget>[
-                for (int j = start; j < start + columns; j++) ...<Widget>[
-                  Expanded(
-                    child: j < entries.length
-                        ? _tile(entries[j])
-                        : const SizedBox.shrink(),
-                  ),
-                  if (j < start + columns - 1) const SizedBox(width: 18),
-                ],
+                for (int j = start; j < start + columns; j++)
+                  j < entries.length
+                      ? _tile(entries[j])
+                      : const SizedBox.shrink(),
               ],
             ),
           );

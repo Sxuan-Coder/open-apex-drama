@@ -26,10 +26,7 @@ class UiScaleScope extends StatelessWidget {
       builder: (BuildContext context, BoxConstraints constraints) {
         final double width = constraints.maxWidth;
         final double height = constraints.maxHeight;
-        if (!width.isFinite ||
-            !height.isFinite ||
-            width <= 0 ||
-            height <= 0) {
+        if (!width.isFinite || !height.isFinite || width <= 0 || height <= 0) {
           return child;
         }
         final double logicalWidth = width / effectiveScale;
@@ -46,6 +43,12 @@ class UiScaleScope extends StatelessWidget {
               child: MediaQuery(
                 data: media.copyWith(
                   size: Size(logicalWidth, logicalHeight),
+                  // 边距也要换到缩小后的逻辑坐标，避免整体放大后重复避让。
+                  padding: media.padding / effectiveScale,
+                  viewPadding: media.viewPadding / effectiveScale,
+                  viewInsets: media.viewInsets / effectiveScale,
+                  systemGestureInsets:
+                      media.systemGestureInsets / effectiveScale,
                   // 逻辑视口缩小后，同样的物理像素对应更多逻辑像素；
                   // 提高 dpr 让封面等按需解码的图片保持清晰。
                   devicePixelRatio: media.devicePixelRatio * effectiveScale,

@@ -24,6 +24,8 @@ import '../services/update_service.dart';
 import '../services/webdav_sync_settings.dart';
 import '../theme/app_colors.dart';
 import '../widgets/ambient_glow.dart';
+import '../widgets/duo_fold.dart';
+import '../widgets/duo_layout.dart';
 import '../widgets/page_header.dart';
 import '../widgets/page_layout.dart';
 import '../widgets/pill_segmented_control.dart';
@@ -60,6 +62,11 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  /// 双栏布局左右留白；折痕定位也要用，两处须一致。
+  /// Duo 竖栏姿态下标题靠左，留白与它对齐。
+  static double _splitPadding(BuildContext context) =>
+      DuoPose.of(context) == null ? 28 : AppTokens.pagePadding;
+
   /// 分享弹层的锚点（iPad / macOS 需要），取设置行的全局矩形。
   final GlobalKey _exportTileKey = GlobalKey();
 
@@ -134,13 +141,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ThemeMode.dark => 2,
                     },
                     segmentWidth: 68,
-                    onSelected: (int index) => saveAppearance(
-                      switch (index) {
-                        1 => ThemeMode.light,
-                        2 => ThemeMode.dark,
-                        _ => ThemeMode.system,
-                      },
-                    ),
+                    onSelected: (int index) => saveAppearance(switch (index) {
+                      1 => ThemeMode.light,
+                      2 => ThemeMode.dark,
+                      _ => ThemeMode.system,
+                    }),
                   ),
           );
         },
@@ -160,18 +165,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       initialValue: mode,
       onSelected: (ThemeMode selected) => saveAppearance(selected),
       itemBuilder: (BuildContext context) => const <PopupMenuEntry<ThemeMode>>[
-        PopupMenuItem<ThemeMode>(
-          value: ThemeMode.system,
-          child: Text('跟随系统'),
-        ),
-        PopupMenuItem<ThemeMode>(
-          value: ThemeMode.light,
-          child: Text('浅色模式'),
-        ),
-        PopupMenuItem<ThemeMode>(
-          value: ThemeMode.dark,
-          child: Text('深色模式'),
-        ),
+        PopupMenuItem<ThemeMode>(value: ThemeMode.system, child: Text('跟随系统')),
+        PopupMenuItem<ThemeMode>(value: ThemeMode.light, child: Text('浅色模式')),
+        PopupMenuItem<ThemeMode>(value: ThemeMode.dark, child: Text('深色模式')),
       ],
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -356,6 +352,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
       showDivider: false,
       onTap: supported ? () => openWebDavSync(context) : null,
+    );
+  }
+
+  /// 实验性投屏开关，仅 iOS 展示；单列与双栏布局共用。
+  Widget _iosCastTile() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: iosCastEnabledNotifier,
+      builder: (BuildContext context, bool enabled, _) {
+        return SettingTile(
+          icon: Icons.cast_rounded,
+          title: '投屏到电视（实验性）',
+          trailing: Switch(
+            value: enabled,
+            onChanged: (bool value) => _toggleIosCast(context, value),
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        );
+      },
     );
   }
 
@@ -579,194 +593,199 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
-    final bool isWide = MediaQuery.sizeOf(context).width >= 840;
-    final double horizontal = horizontalFormPadding(context);
     final WebDavSyncState? syncState = WebDavSyncController.isSupported
         ? ref.watch(webDavSyncProvider).value
         : null;
+    final DuoFoldSplit? fold = duoFoldSplit(
+      context,
+      contentLeft: MediaQuery.paddingOf(context).left + _splitPadding(context),
+    );
 
     return Scaffold(
       backgroundColor: colors.page,
       body: AmbientGlow(
-        child: Column(
-          children: <Widget>[
-            const PageHeader(title: '设置'),
-            Expanded(
-              child: isWide
-                  ? _buildDesktopSplitBody(context, colors, syncState)
-                  : ListView(
-                      padding: EdgeInsets.fromLTRB(
-                        horizontal,
-                        10,
-                        horizontal,
-                        28,
-                      ),
-                      children: <Widget>[
-                  SettingsGroup(
-                    children: <Widget>[
-                      _appearanceTile(showDivider: uiScaleSupported),
-                      if (uiScaleSupported) _uiScaleTile(),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  SettingsGroup(
-                    children: <Widget>[
-                      _webDavTile(context, syncState),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  SettingsGroup(
-                    children: <Widget>[
-                      ValueListenableBuilder<double>(
-                        valueListenable: playbackRateNotifier,
-                        builder: (BuildContext context, double rate, _) {
-                          return ValueListenableBuilder<String>(
-                            valueListenable: preferredDefinitionNotifier,
-                            builder:
-                                (
-                                  BuildContext context,
-                                  String definition,
-                                  Widget? child,
-                                ) {
-                                  return SettingTile(
-                                    icon: Icons.play_circle_outline_rounded,
-                                    title: '播放设置',
-                                    value: _playbackSummary(rate, definition),
-                                    onTap: () =>
-                                        openPlaybackSettings(context),
-                                  );
-                                },
-                          );
-                        },
-                      ),
-                      SettingTile(
-                        icon: Icons.notifications_none_rounded,
-                        title: '消息通知',
-                        trailing: Switch(
-                          value: _notificationsEnabled,
-                          onChanged: (bool value) =>
-                              setState(() => _notificationsEnabled = value),
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
-                        ),
-                      ),
-                      if (defaultTargetPlatform == TargetPlatform.iOS)
-                        ValueListenableBuilder<bool>(
-                          valueListenable: iosCastEnabledNotifier,
-                          builder: (BuildContext context, bool enabled, _) {
-                            return SettingTile(
-                              icon: Icons.cast_rounded,
-                              title: '投屏到电视（实验性）',
-                              trailing: Switch(
-                                value: enabled,
-                                onChanged: (bool value) =>
-                                    _toggleIosCast(context, value),
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
-                              ),
-                            );
-                          },
-                        ),
-                      // 「电视遥控模式」：安卓与桌面端可切，iOS 是触屏无遥控
-                      // 场景不展示。默认值由启动时的电视环境探测决定（issue #88）。
-                      if (!kIsWeb && defaultTargetPlatform != TargetPlatform.iOS)
-                        ValueListenableBuilder<bool>(
-                          valueListenable: tvControlModeNotifier,
-                          builder: (BuildContext context, bool enabled, _) {
-                            return SettingTile(
-                              icon: Icons.tv_rounded,
-                              title: '电视遥控模式',
-                              trailing: Switch(
-                                value: enabled,
-                                onChanged: (bool value) =>
-                                    unawaited(saveTvControlMode(value)),
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
-                              ),
-                            );
-                          },
-                        ),
-                      if (UpdateService.isSupported) ...[_updateTile(), _updateChannelTile()],
-                      SettingTile(
-                        icon: Icons.lock_outline_rounded,
-                        title: '隐私设置',
-                        onTap: () => openPrivacySettings(context),
-                      ),
-                      ValueListenableBuilder<UserProfile>(
-                        valueListenable: profileNotifier,
-                        builder: (BuildContext context, UserProfile profile, _) {
-                          // 默认隐藏调试入口，仅「上玄」可见；且只在该构建
-                          // 带 SDK 桥时展示（Linux 无桥的裁剪构建不提供）。
-                          final bool sdkReady =
-                              ref.read(dataModeProvider.notifier).sdkAvailable;
-                          if (!sdkReady ||
-                              profile.nickname.trim() != _debugNickname) {
-                            return const SizedBox.shrink();
-                          }
-                          return SettingTile(
-                            icon: Icons.bug_report_outlined,
-                            title: 'SDK 调试',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (BuildContext context) =>
-                                    const SdkDebugScreen(),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                      SettingTile(
-                        key: _exportTileKey,
-                        icon: Icons.file_download_outlined,
-                        title: '导出诊断日志',
-                        onTap: _exporting ? null : _exportDiagnostics,
-                      ),
-                      SettingTile(
-                        icon: Icons.cleaning_services_outlined,
-                        title: '存储与缓存',
-                        onTap: () => openStorageSettings(context),
-                      ),
-                      SettingTile(
-                        icon: Icons.info_outline_rounded,
-                        title: '关于我们',
-                        value: _currentVersion.isEmpty
-                            ? null
-                            : 'v$_currentVersion',
-                        showDivider: false,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (BuildContext context) =>
-                                const AboutScreen(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Center(
-                    child: Text(
-                      'ApexDrama · 让好剧触手可及',
-                      style: TextStyle(
-                        fontSize: 10,
-                        height: 1.3,
-                        color: colors.textTertiary,
-                      ),
-                    ),
-                  ),
-                    ],
-                  ),
-            ),
-          ],
+        child: AdaptivePage(
+          child: Builder(
+            builder: (BuildContext context) =>
+                _buildContent(context, syncState, fold),
+          ),
         ),
       ),
     );
   }
 
+  /// 边距按 [AdaptivePage] 扣除安全区后的宽度算，因此放在它之下构建。
+  Widget _buildContent(
+    BuildContext context,
+    WebDavSyncState? syncState,
+    DuoFoldSplit? fold,
+  ) {
+    final AppColors colors = context.colors;
+    final bool isWide = MediaQuery.sizeOf(context).width >= 840;
+    final double horizontal = horizontalFormPadding(context);
+    return Column(
+      children: <Widget>[
+        const PageHeader(title: '设置'),
+        Expanded(
+          child: isWide
+              ? _buildDesktopSplitBody(context, colors, syncState, fold)
+              : ListView(
+                  padding: EdgeInsets.fromLTRB(horizontal, 10, horizontal, 28),
+                  children: <Widget>[
+                    SettingsGroup(
+                      children: <Widget>[
+                        _appearanceTile(showDivider: uiScaleSupported),
+                        if (uiScaleSupported) _uiScaleTile(),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    SettingsGroup(
+                      children: <Widget>[_webDavTile(context, syncState)],
+                    ),
+                    const SizedBox(height: 16),
+                    SettingsGroup(
+                      children: <Widget>[
+                        ValueListenableBuilder<double>(
+                          valueListenable: playbackRateNotifier,
+                          builder: (BuildContext context, double rate, _) {
+                            return ValueListenableBuilder<String>(
+                              valueListenable: preferredDefinitionNotifier,
+                              builder:
+                                  (
+                                    BuildContext context,
+                                    String definition,
+                                    Widget? child,
+                                  ) {
+                                    return SettingTile(
+                                      icon: Icons.play_circle_outline_rounded,
+                                      title: '播放设置',
+                                      value: _playbackSummary(rate, definition),
+                                      onTap: () =>
+                                          openPlaybackSettings(context),
+                                    );
+                                  },
+                            );
+                          },
+                        ),
+                        SettingTile(
+                          icon: Icons.notifications_none_rounded,
+                          title: '消息通知',
+                          trailing: Switch(
+                            value: _notificationsEnabled,
+                            onChanged: (bool value) =>
+                                setState(() => _notificationsEnabled = value),
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ),
+                        if (defaultTargetPlatform == TargetPlatform.iOS)
+                          _iosCastTile(),
+                        // 「电视遥控模式」：安卓与桌面端可切，iOS 是触屏无遥控
+                        // 场景不展示。默认值由启动时的电视环境探测决定（issue #88）。
+                        if (!kIsWeb &&
+                            defaultTargetPlatform != TargetPlatform.iOS)
+                          ValueListenableBuilder<bool>(
+                            valueListenable: tvControlModeNotifier,
+                            builder: (BuildContext context, bool enabled, _) {
+                              return SettingTile(
+                                icon: Icons.tv_rounded,
+                                title: '电视遥控模式',
+                                trailing: Switch(
+                                  value: enabled,
+                                  onChanged: (bool value) =>
+                                      unawaited(saveTvControlMode(value)),
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                              );
+                            },
+                          ),
+                        if (UpdateService.isSupported) ...[
+                          _updateTile(),
+                          _updateChannelTile(),
+                        ],
+                        SettingTile(
+                          icon: Icons.lock_outline_rounded,
+                          title: '隐私设置',
+                          onTap: () => openPrivacySettings(context),
+                        ),
+                        ValueListenableBuilder<UserProfile>(
+                          valueListenable: profileNotifier,
+                          builder:
+                              (BuildContext context, UserProfile profile, _) {
+                                // 默认隐藏调试入口，仅「上玄」可见；且只在该构建
+                                // 带 SDK 桥时展示（Linux 无桥的裁剪构建不提供）。
+                                final bool sdkReady = ref
+                                    .read(dataModeProvider.notifier)
+                                    .sdkAvailable;
+                                if (!sdkReady ||
+                                    profile.nickname.trim() != _debugNickname) {
+                                  return const SizedBox.shrink();
+                                }
+                                return SettingTile(
+                                  icon: Icons.bug_report_outlined,
+                                  title: 'SDK 调试',
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (BuildContext context) =>
+                                          const SdkDebugScreen(),
+                                    ),
+                                  ),
+                                );
+                              },
+                        ),
+                        SettingTile(
+                          key: _exportTileKey,
+                          icon: Icons.file_download_outlined,
+                          title: '导出诊断日志',
+                          onTap: _exporting ? null : _exportDiagnostics,
+                        ),
+                        SettingTile(
+                          icon: Icons.cleaning_services_outlined,
+                          title: '存储与缓存',
+                          onTap: () => openStorageSettings(context),
+                        ),
+                        SettingTile(
+                          icon: Icons.info_outline_rounded,
+                          title: '关于我们',
+                          value: _currentVersion.isEmpty
+                              ? null
+                              : 'v$_currentVersion',
+                          showDivider: false,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (BuildContext context) =>
+                                  const AboutScreen(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Center(
+                      child: Text(
+                        'ApexDrama · 让好剧触手可及',
+                        style: TextStyle(
+                          fontSize: 10,
+                          height: 1.3,
+                          color: colors.textTertiary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
   /// 桌面端双栏设置中心（宽度 >= 840px）：左侧分类菜单 + 右侧对应设置面板。
+  /// 半折时按 [fold] 把两栏分到折痕两侧。
   Widget _buildDesktopSplitBody(
     BuildContext context,
     AppColors colors,
     WebDavSyncState? syncState,
+    DuoFoldSplit? fold,
   ) {
     const List<(IconData, String)> categories = <(IconData, String)>[
       (Icons.dark_mode_outlined, '外观与通用'),
@@ -779,12 +798,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1040),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+          padding: EdgeInsets.fromLTRB(
+            _splitPadding(context),
+            12,
+            _splitPadding(context),
+            28,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               SizedBox(
-                width: 220,
+                width: fold?.leading ?? 220,
                 child: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
@@ -807,8 +831,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             borderRadius: BorderRadius.circular(10),
                             clipBehavior: Clip.antiAlias,
                             child: InkWell(
-                              onTap: () =>
-                                  setState(() => _desktopCategory = i),
+                              onTap: () => setState(() => _desktopCategory = i),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
@@ -848,7 +871,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 24),
+              SizedBox(width: fold?.gap ?? 24),
               Expanded(
                 child: ListView(
                   children: <Widget>[
@@ -894,22 +917,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
             // 与窄屏列表同一开关：桌面宽屏面板也放一份（issue #88）。
-            ValueListenableBuilder<bool>(
-              valueListenable: tvControlModeNotifier,
-              builder: (BuildContext context, bool enabled, _) {
-                return SettingTile(
-                  icon: Icons.tv_rounded,
-                  title: '电视遥控模式',
-                  showDivider: false,
-                  trailing: Switch(
-                    value: enabled,
-                    onChanged: (bool value) =>
-                        unawaited(saveTvControlMode(value)),
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                );
-              },
-            ),
+            // iPhone Duo 是触屏无遥控场景，各姿态都不展示。
+            if (!isIPhoneDuo(context))
+              ValueListenableBuilder<bool>(
+                valueListenable: tvControlModeNotifier,
+                builder: (BuildContext context, bool enabled, _) {
+                  return SettingTile(
+                    icon: Icons.tv_rounded,
+                    title: '电视遥控模式',
+                    showDivider: false,
+                    trailing: Switch(
+                      value: enabled,
+                      onChanged: (bool value) =>
+                          unawaited(saveTvControlMode(value)),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  );
+                },
+              ),
           ],
         ),
       ],
@@ -932,6 +957,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 );
               },
             ),
+            if (defaultTargetPlatform == TargetPlatform.iOS) _iosCastTile(),
             _webDavTile(context, syncState),
           ],
         ),
@@ -962,8 +988,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ValueListenableBuilder<UserProfile>(
           valueListenable: profileNotifier,
           builder: (BuildContext context, UserProfile profile, _) {
-            final bool sdkReady =
-                ref.read(dataModeProvider.notifier).sdkAvailable;
+            final bool sdkReady = ref
+                .read(dataModeProvider.notifier)
+                .sdkAvailable;
             if (!sdkReady || profile.nickname.trim() != _debugNickname) {
               return const SizedBox.shrink();
             }
@@ -987,7 +1014,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _ => <Widget>[
         SettingsGroup(
           children: <Widget>[
-            if (UpdateService.isSupported) ...[_updateTile(), _updateChannelTile()],
+            if (UpdateService.isSupported) ...[
+              _updateTile(),
+              _updateChannelTile(),
+            ],
             SettingTile(
               icon: Icons.info_outline_rounded,
               title: '关于我们',

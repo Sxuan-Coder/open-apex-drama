@@ -5,19 +5,23 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:foldable/foldable.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../app_state/feed_prefs.dart';
+import '../app_state/playback_prefs.dart';
 import '../app_state/route_observer.dart';
 import '../data/mock_data.dart';
 import '../data/recommend_rotation.dart';
 import '../models/drama.dart';
 import '../models/playback.dart';
+import '../player/feed_stage_layout.dart';
 import '../player/player_environment.dart';
 import '../player/video_output.dart';
 import '../providers/data_providers.dart';
 import '../theme/app_colors.dart';
+import '../widgets/duo_layout.dart';
 import '../widgets/watch_feed_page.dart';
 import 'player_screen.dart';
 
@@ -109,6 +113,13 @@ class _WatchFeedScreenState extends ConsumerState<WatchFeedScreen>
     with RouteAware, WidgetsBindingObserver {
   static const HomeFeedKey _feedKey = HomeFeedKey('推荐');
 
+  static const TextStyle _headerTitleStyle = TextStyle(
+    fontSize: 18,
+    height: 1.2,
+    fontWeight: FontWeight.w800,
+    color: Colors.white,
+  );
+
   final PageController _controller = PageController();
   List<Drama> _feed = mockDramas;
   String _cursor = '';
@@ -121,6 +132,7 @@ class _WatchFeedScreenState extends ConsumerState<WatchFeedScreen>
   int _loadToken = 0;
   bool _loading = false;
   bool _muted = false;
+  bool _listeningDesktopAudio = false;
   bool _scheduledCurrent = false;
   bool _autoplayAllowed = false;
   int? _preloadingToken;
@@ -205,7 +217,7 @@ class _WatchFeedScreenState extends ConsumerState<WatchFeedScreen>
 
   Future<void> _playCurrent(_FeedMedia media) => _queueAudio(() async {
     if (!_ownsAudio(media)) return;
-    await media.player.setVolume(_muted ? 0 : 100);
+    await media.player.setVolume(_effectivePlayerVolume);
     if (_ownsAudio(media)) {
       await media.player.play();
     }
@@ -230,6 +242,13 @@ class _WatchFeedScreenState extends ConsumerState<WatchFeedScreen>
   double _wheelAccum = 0;
   bool _stepping = false;
 
+  bool get _effectiveMuted =>
+      _isDesktop ? desktopAudioNotifier.value.muted : _muted;
+
+  double get _effectivePlayerVolume => _isDesktop
+      ? desktopAudioNotifier.value.effectivePlayerVolume
+      : (_muted ? 0 : 100);
+
   /// 用 [defaultTargetPlatform] 而不是 [Platform.isWindows]：widget 测试里也能覆盖。
   bool get _isDesktop =>
       defaultTargetPlatform == TargetPlatform.windows ||
@@ -239,6 +258,10 @@ class _WatchFeedScreenState extends ConsumerState<WatchFeedScreen>
   @override
   void initState() {
     super.initState();
+    if (_isDesktop) {
+      _listeningDesktopAudio = true;
+      desktopAudioNotifier.addListener(_onDesktopAudioChanged);
+    }
     WidgetsBinding.instance.addObserver(this);
     // 桌面端方向键整页切换。HardwareKeyboard 处理器先于焦点链，
     // PageView 自身不会再把 ↓ 当成一小段滚动。
@@ -247,6 +270,10 @@ class _WatchFeedScreenState extends ConsumerState<WatchFeedScreen>
 
   @override
   void dispose() {
+    if (_listeningDesktopAudio) {
+      _listeningDesktopAudio = false;
+      desktopAudioNotifier.removeListener(_onDesktopAudioChanged);
+    }
     routeObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     for (final FocusNode node in _actionNodes.values) {
@@ -808,6 +835,7 @@ class _WatchFeedScreenState extends ConsumerState<WatchFeedScreen>
         'user-agent',
         kCdnUserAgent,
       );
+      await applyExternalAudioTrack(media.player, media.bundle);
       await media.player.setVolume(0);
       if (!_isAttached(media)) return false;
       await media.player.open(Media(media.stream.url), play: false);
@@ -932,7 +960,7 @@ class _WatchFeedScreenState extends ConsumerState<WatchFeedScreen>
       if (ready.player.state.playing) {
         await ready.player.pause();
       } else {
-        await ready.player.setVolume(_muted ? 0 : 100);
+        await ready.player.setVolume(_effectivePlayerVolume);
         if (_ownsAudio(ready)) await ready.player.play();
       }
     }));
@@ -1003,12 +1031,52 @@ class _WatchFeedScreenState extends ConsumerState<WatchFeedScreen>
     );
   }
 
+  /// 本页当前的分区方式；只有 iPhone Duo 内屏会离开单页叠层，
+  /// 判据与播放页一致。
+  FeedStageLayout _stageLayout(BuildContext context) {
+    final Size window = MediaQuery.sizeOf(context);
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+      return FeedStageLayout.single(window);
+    }
+    final bool folded =
+        DuoMediaQuery.statusOf(context) == HingeStatus.partiallyOpen;
+    final DuoPose? pose = DuoPose.of(context);
+    return FeedStageLayout.resolve(
+      window: window,
+      duo: folded || pose != null || DuoMediaQuery.isFoldableOf(context),
+      partiallyFolded: folded,
+      pose: pose,
+    );
+  }
+
+  void _onDesktopAudioChanged() {
+    if (!mounted) {
+      return;
+    }
+    setState(() {});
+    final _FeedMedia? media = _current;
+    if (media == null) {
+      return;
+    }
+    unawaited(_queueAudio(() async {
+      if (_ownsAudio(media)) {
+        await media.player.setVolume(_effectivePlayerVolume);
+      }
+    }));
+  }
+
   void _toggleMute() {
+    if (_isDesktop) {
+      unawaited(toggleDesktopMute());
+      return;
+    }
     setState(() => _muted = !_muted);
     final _FeedMedia? media = _current;
     if (media == null) return;
     unawaited(_queueAudio(() async {
-      if (_ownsAudio(media)) await media.player.setVolume(_muted ? 0 : 100);
+      if (_ownsAudio(media)) {
+        await media.player.setVolume(_effectivePlayerVolume);
+      }
     }));
   }
 
@@ -1089,6 +1157,7 @@ class _WatchFeedScreenState extends ConsumerState<WatchFeedScreen>
       );
     }
     _scheduleEnsureCurrent();
+    final FeedStageLayout layout = _stageLayout(context);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -1132,31 +1201,47 @@ class _WatchFeedScreenState extends ConsumerState<WatchFeedScreen>
                     onOpenFull: () => _openFull(drama),
                     actionFocusNode:
                         _actionNodes.putIfAbsent(page, () => FocusNode()),
+                    layout: layout,
                   );
                 },
               ),
             ),
+            // 标题栏不随翻页滚动。分窗格后它是信息窗格的第一行：标题与下方
+            // 文字左对齐，静音 / 换一批仍在右上、紧挨竖栏，和外屏上的相对
+            // 位置一致，也不会落在折痕上；立放时跟着信息一起到折痕以下。
             Positioned(
-              top: 0,
-              left: 0,
+              top: layout.paned ? layout.headerTop : 0,
+              left: layout.infoLeft,
               right: 0,
               child: SafeArea(
+                top: !layout.tabletop,
+                left: !layout.split,
                 bottom: false,
                 child: SizedBox(
-                  height: 44,
+                  height: FeedStageLayout.headerExtent,
                   child: Stack(
                     children: <Widget>[
-                      const Center(
-                        child: Text(
-                          '推荐',
-                          style: TextStyle(
-                            fontSize: 18,
-                            height: 1.2,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                      if (layout.paned)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(
+                              left: FeedStageLayout.margin,
+                            ),
+                            child: Text(
+                              '推荐',
+                              textScaler: MediaQuery.textScalerOf(context).clamp(
+                                maxScaleFactor:
+                                    FeedStageLayout.maxPaneTextScale,
+                              ),
+                              style: _headerTitleStyle,
+                            ),
                           ),
+                        )
+                      else
+                        const Center(
+                          child: Text('推荐', style: _headerTitleStyle),
                         ),
-                      ),
                       Positioned(
                         right: 4,
                         top: 0,
@@ -1165,10 +1250,10 @@ class _WatchFeedScreenState extends ConsumerState<WatchFeedScreen>
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
                             IconButton(
-                              tooltip: _muted ? '取消静音' : '静音',
+                              tooltip: _effectiveMuted ? '取消静音' : '静音',
                               onPressed: _toggleMute,
                               icon: Icon(
-                                _muted
+                                _effectiveMuted
                                     ? Icons.volume_off_rounded
                                     : Icons.volume_up_rounded,
                                 size: 21,

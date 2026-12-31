@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import 'duo_layout.dart';
 
 class PageHeader extends StatelessWidget {
   const PageHeader({
@@ -19,6 +20,8 @@ class PageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
+    // iPhone Duo 竖栏姿态：返回键在侧边竖栏里，标题改为靠左（Apple HIG）。
+    final bool backInStrip = AdaptivePage.backInStripOf(context);
     return SafeArea(
       bottom: false,
       child: SizedBox(
@@ -27,7 +30,7 @@ class PageHeader extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: <Widget>[
-            if (showBack)
+            if (showBack && !backInStrip)
               Positioned(
                 left: 10,
                 child: IconButton(
@@ -45,13 +48,16 @@ class PageHeader extends StatelessWidget {
                   ),
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 58),
+            Container(
+              alignment: backInStrip ? Alignment.centerLeft : Alignment.center,
+              padding: backInStrip
+                  ? const EdgeInsets.only(left: AppTokens.pagePadding, right: 58)
+                  : const EdgeInsets.symmetric(horizontal: 58),
               child: Text(
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
+                textAlign: backInStrip ? TextAlign.start : TextAlign.center,
                 style: TextStyle(
                   fontSize: 18,
                   height: 1.2,

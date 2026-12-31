@@ -80,6 +80,16 @@ final Provider<RankRepository> rankRepositoryProvider =
   }
 });
 
+final Provider<CommentRepository> commentRepositoryProvider =
+    Provider<CommentRepository>((Ref ref) {
+  switch (ref.watch(dataModeProvider)) {
+    case DataMode.sdk:
+      return SdkCommentRepository();
+    case DataMode.mock:
+      return MockCommentRepository();
+  }
+});
+
 /// 榜单页（按 contentId/boardId 缓存不同 Tab）。
 final rankPageProvider = FutureProvider.family<RankPage, List<String>>(
   (Ref ref, List<String> ids) {

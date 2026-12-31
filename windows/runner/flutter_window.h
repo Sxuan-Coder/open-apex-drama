@@ -31,9 +31,9 @@ class FlutterWindow : public Win32Window {
 
   HWND caption_pin_ = nullptr;
   std::unique_ptr<MiniPlayerWindow> mini_player_;
+  std::unique_ptr<flutter::MethodChannel<>> mini_channel_;
   // Boss key (issue #159): global hotkey channel, kept as a member so the
-  // handler outlives OnCreate (unlike the stack-local mini channel whose
-  // registration the messenger retains). Hotkey id 'BOSS' as an int.
+  // handler outlives OnCreate. Hotkey id 'BOSS' as an int.
   std::unique_ptr<flutter::MethodChannel<>> boss_channel_;
   bool boss_registered_ = false;
   static constexpr int kBossHotKeyId = 0xB055;

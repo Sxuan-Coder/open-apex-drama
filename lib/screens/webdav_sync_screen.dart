@@ -13,6 +13,7 @@ import '../services/webdav_transport.dart';
 import '../theme/app_colors.dart';
 import '../widgets/ambient_glow.dart';
 import '../widgets/app_pill_button.dart';
+import '../widgets/duo_layout.dart';
 import '../widgets/page_header.dart';
 import '../widgets/page_layout.dart';
 
@@ -307,7 +308,6 @@ class _WebDavSyncScreenState extends ConsumerState<WebDavSyncScreen>
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
-    final double horizontal = horizontalFormPadding(context);
     final AsyncValue<WebDavSyncState> asyncState = ref.watch(
       webDavSyncProvider,
     );
@@ -316,155 +316,167 @@ class _WebDavSyncScreenState extends ConsumerState<WebDavSyncScreen>
     return Scaffold(
       backgroundColor: colors.page,
       body: AmbientGlow(
-        child: Column(
-          children: <Widget>[
-            const PageHeader(title: 'WebDAV 云同步'),
-            Expanded(
-              child: !_initialized || syncState == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : ListView(
-                      padding: EdgeInsets.fromLTRB(
-                        horizontal,
-                        8,
-                        horizontal,
-                        36,
-                      ),
-                      children: <Widget>[
-                        _StatusCard(
-                          state: syncState,
-                          onSync: _syncNow,
-                          onTest: _testConnection,
-                          testing: _testing,
-                        ),
-                        const SizedBox(height: 20),
-                        const _SectionCaption('服务器设置'),
-                        _SectionCard(
-                          children: <Widget>[
-                            // 明文 HTTP 的风险提示随输入即时变化。
-                            ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _serverController,
-                              builder: (
-                                BuildContext context,
-                                TextEditingValue _,
-                                Widget? _,
-                              ) => _FieldRow(
-                                label: '服务器地址',
-                                controller: _serverController,
-                                focusNode: _serverFocus,
-                                onTap: _onFieldTap,
-                                onKeyEvent: _handleTvConfirmKey,
-                                hint: WebDavConfig.defaultServerUrl,
-                                keyboardType: TextInputType.url,
-                                note: plaintextHttpWarning(
-                                  _serverController.text,
-                                ),
-                              ),
-                            ),
-                            _FieldRow(
-                              label: '账号',
-                              controller: _usernameController,
-                              focusNode: _usernameFocus,
-                              onTap: _onFieldTap,
-                              onKeyEvent: _handleTvConfirmKey,
-                              hint: '坚果云登录邮箱',
-                              keyboardType: TextInputType.emailAddress,
-                            ),
-                            _FieldRow(
-                              label: '应用密码',
-                              controller: _passwordController,
-                              focusNode: _passwordFocus,
-                              onTap: _onFieldTap,
-                              onKeyEvent: _handleTvConfirmKey,
-                              hint: '坚果云「安全选项」中生成的应用密码',
-                              obscure: _obscurePassword,
-                              suffix: IconButton(
-                                tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
-                                onPressed: () => setState(
-                                  () => _obscurePassword = !_obscurePassword,
-                                ),
-                                icon: Icon(
-                                  _obscurePassword
-                                      ? Icons.visibility_off_outlined
-                                      : Icons.visibility_outlined,
-                                  size: 19,
-                                  color: colors.textTertiary,
-                                ),
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints.tightFor(
-                                  width: 36,
-                                  height: 36,
-                                ),
-                              ),
-                            ),
-                            _FieldRow(
-                              label: '远程文件夹',
-                              controller: _dirController,
-                              focusNode: _dirFocus,
-                              onTap: _onFieldTap,
-                              onKeyEvent: _handleTvConfirmKey,
-                              hint: WebDavConfig.defaultRemoteDir,
-                              showDivider: false,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        AppPillButton(
-                          label: '保存配置',
-                          icon: Icons.save_outlined,
-                          expand: true,
-                          height: 44,
-                          radius: 12,
-                          tone: AppButtonTone.tonal,
-                          onPressed: () => _saveConfig(),
-                        ),
-                        const SizedBox(height: 22),
-                        const _SectionCaption('同步方式'),
-                        _SectionCard(
-                          children: <Widget>[
-                            for (int i = 0; i < SyncMode.values.length; i++)
-                              _ChoiceRow(
-                                icon: _modeIcon(SyncMode.values[i]),
-                                label: SyncMode.values[i].label,
-                                description: SyncMode.values[i].description,
-                                selected:
-                                    syncState.settings.mode ==
-                                    SyncMode.values[i],
-                                showDivider: i < SyncMode.values.length - 1,
-                                onTap: () => ref
-                                    .read(webDavSyncProvider.notifier)
-                                    .updateMode(SyncMode.values[i]),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 22),
-                        const _SectionCaption('同步策略'),
-                        _SectionCard(
-                          children: <Widget>[
-                            for (int i = 0; i < SyncStrategy.values.length; i++)
-                              _ChoiceRow(
-                                icon: _strategyIcon(SyncStrategy.values[i]),
-                                label: SyncStrategy.values[i].label,
-                                description: SyncStrategy.values[i].description,
-                                selected:
-                                    syncState.settings.strategy ==
-                                    SyncStrategy.values[i],
-                                showDivider: i < SyncStrategy.values.length - 1,
-                                onTap: () =>
-                                    _selectStrategy(SyncStrategy.values[i]),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 22),
-                        const _SectionCaption('同步内容'),
-                        const _ScopeCard(),
-                        const SizedBox(height: 24),
-                        const _HelpSection(),
-                      ],
-                    ),
-            ),
-          ],
+        child: AdaptivePage(
+          child: Builder(
+            builder: (BuildContext context) =>
+                _buildContent(context, syncState),
+          ),
         ),
       ),
+    );
+  }
+
+  /// 边距按 [AdaptivePage] 扣除安全区后的宽度算，因此放在它之下构建。
+  Widget _buildContent(BuildContext context, WebDavSyncState? syncState) {
+    final AppColors colors = context.colors;
+    final double horizontal = horizontalFormPadding(context);
+    return Column(
+      children: <Widget>[
+        const PageHeader(title: 'WebDAV 云同步'),
+        Expanded(
+          child: !_initialized || syncState == null
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontal,
+                    8,
+                    horizontal,
+                    36,
+                  ),
+                  children: <Widget>[
+                    _StatusCard(
+                      state: syncState,
+                      onSync: _syncNow,
+                      onTest: _testConnection,
+                      testing: _testing,
+                    ),
+                    const SizedBox(height: 20),
+                    const _SectionCaption('服务器设置'),
+                    _SectionCard(
+                      children: <Widget>[
+                        // 明文 HTTP 的风险提示随输入即时变化。
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _serverController,
+                          builder: (
+                            BuildContext context,
+                            TextEditingValue _,
+                            Widget? _,
+                          ) => _FieldRow(
+                            label: '服务器地址',
+                            controller: _serverController,
+                            focusNode: _serverFocus,
+                            onTap: _onFieldTap,
+                            onKeyEvent: _handleTvConfirmKey,
+                            hint: WebDavConfig.defaultServerUrl,
+                            keyboardType: TextInputType.url,
+                            note: plaintextHttpWarning(
+                              _serverController.text,
+                            ),
+                          ),
+                        ),
+                        _FieldRow(
+                          label: '账号',
+                          controller: _usernameController,
+                          focusNode: _usernameFocus,
+                          onTap: _onFieldTap,
+                          onKeyEvent: _handleTvConfirmKey,
+                          hint: '坚果云登录邮箱',
+                          keyboardType: TextInputType.emailAddress,
+                        ),
+                        _FieldRow(
+                          label: '应用密码',
+                          controller: _passwordController,
+                          focusNode: _passwordFocus,
+                          onTap: _onFieldTap,
+                          onKeyEvent: _handleTvConfirmKey,
+                          hint: '坚果云「安全选项」中生成的应用密码',
+                          obscure: _obscurePassword,
+                          suffix: IconButton(
+                            tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                            onPressed: () => setState(
+                              () => _obscurePassword = !_obscurePassword,
+                            ),
+                            icon: Icon(
+                              _obscurePassword
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              size: 19,
+                              color: colors.textTertiary,
+                            ),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 36,
+                              height: 36,
+                            ),
+                          ),
+                        ),
+                        _FieldRow(
+                          label: '远程文件夹',
+                          controller: _dirController,
+                          focusNode: _dirFocus,
+                          onTap: _onFieldTap,
+                          onKeyEvent: _handleTvConfirmKey,
+                          hint: WebDavConfig.defaultRemoteDir,
+                          showDivider: false,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    AppPillButton(
+                      label: '保存配置',
+                      icon: Icons.save_outlined,
+                      expand: true,
+                      height: 44,
+                      radius: 12,
+                      tone: AppButtonTone.tonal,
+                      onPressed: () => _saveConfig(),
+                    ),
+                    const SizedBox(height: 22),
+                    const _SectionCaption('同步方式'),
+                    _SectionCard(
+                      children: <Widget>[
+                        for (int i = 0; i < SyncMode.values.length; i++)
+                          _ChoiceRow(
+                            icon: _modeIcon(SyncMode.values[i]),
+                            label: SyncMode.values[i].label,
+                            description: SyncMode.values[i].description,
+                            selected:
+                                syncState.settings.mode ==
+                                SyncMode.values[i],
+                            showDivider: i < SyncMode.values.length - 1,
+                            onTap: () => ref
+                                .read(webDavSyncProvider.notifier)
+                                .updateMode(SyncMode.values[i]),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+                    const _SectionCaption('同步策略'),
+                    _SectionCard(
+                      children: <Widget>[
+                        for (int i = 0; i < SyncStrategy.values.length; i++)
+                          _ChoiceRow(
+                            icon: _strategyIcon(SyncStrategy.values[i]),
+                            label: SyncStrategy.values[i].label,
+                            description: SyncStrategy.values[i].description,
+                            selected:
+                                syncState.settings.strategy ==
+                                SyncStrategy.values[i],
+                            showDivider: i < SyncStrategy.values.length - 1,
+                            onTap: () =>
+                                _selectStrategy(SyncStrategy.values[i]),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+                    const _SectionCaption('同步内容'),
+                    const _ScopeCard(),
+                    const SizedBox(height: 24),
+                    const _HelpSection(),
+                  ],
+                ),
+        ),
+      ],
     );
   }
 }

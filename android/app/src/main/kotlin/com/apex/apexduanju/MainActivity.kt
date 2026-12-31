@@ -151,14 +151,23 @@ class MainActivity : FlutterActivity() {
      *   DEVICE 代号本身唯一，故只按 DEVICE 匹配）；
      * - NOH-AN01 / ALN-AL00（华为 Mate 40 Pro / Mate 60 Pro，海思
      *   解码器对 ImageReader/AHB 表面协商缓冲被拒，
-     *   flutter/flutter#188560、#195782）。
+     *   flutter/flutter#188560、#195782）；
+     * - BRT-AN00（华为系电视，issue #158：1080p 黑屏无声、720p 正常，
+     *   报告者未附日志）。反馈环境串取自 ro.build.display.id 而非
+     *   MODEL 记录，故除 MODEL 外也按 DISPLAY 前缀匹配。该机系统
+     *   版本为 Android 11（API 30），掉在 Flutter 自带华为豁免
+     *   （仅 ≤API 29）之外，症状与海思解码器缓冲协商失败同类，
+     *   但归类未经本机日志证实；若与非海思机型同码，误命中仅多
+     *   一层 GL 上传，可在设置里手动关闭。
      * 放在原生侧是让 Dart 侧探测保持无平台细节。
      */
     private fun isSurfaceCompatDevice(): Boolean =
         (Build.DEVICE == "oneday" && Build.MODEL == "MIBOX4") ||
             Build.DEVICE == "sabrina" ||
             Build.MODEL == "NOH-AN01" ||
-            Build.MODEL == "ALN-AL00"
+            Build.MODEL == "ALN-AL00" ||
+            Build.MODEL == "BRT-AN00" ||
+            Build.DISPLAY.startsWith("BRT-AN00")
 
     /**
      * 置位 Flutter 引擎的 SurfaceProducer 全局开关：true 时此后创建的

@@ -9,11 +9,12 @@ import '../models/catalog.dart';
 import '../models/drama.dart';
 import '../providers/data_providers.dart';
 import '../theme/app_colors.dart';
-import '../widgets/ambient_glow.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/app_pill_button.dart';
 import '../widgets/drama_card.dart';
+import '../widgets/duo_layout.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/page_backdrop.dart';
 import '../widgets/page_layout.dart';
 import '../widgets/soft_chip.dart';
 import 'drama_detail_screen.dart';
@@ -257,8 +258,12 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     final AppColors colors = context.colors;
     final double horizontal = horizontalPagePadding(context);
     final double contentWidth = pageContentWidth(context);
+    // iPhone Duo 内屏横向：面板略收窄，结果区正好排下 4 列。HIG 建议内屏用
+    // 偶数列，半折时内容才能沿折痕分开。
+    final double filterWidth = DuoPose.of(context) != null ? 200 : 220;
+    const double filterGap = 20;
     final double gridAreaWidth = isWide
-        ? (contentWidth - 240).clamp(320, contentWidth)
+        ? (contentWidth - filterWidth - filterGap).clamp(320, contentWidth)
         : contentWidth;
     final int dramaColumns = dramaGridColumns(gridAreaWidth);
     final double dramaWidth =
@@ -414,7 +419,9 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             ),
           ),
         ),
-      const SliverToBoxAdapter(child: SizedBox(height: 26)),
+      SliverToBoxAdapter(
+        child: SizedBox(height: 26 + duoBottomInset(context)),
+      ),
     ];
 
     final Widget header = Padding(
@@ -461,7 +468,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     );
 
     if (isWide) {
-      return AmbientGlow(
+      return PageBackdrop(
         child: SafeArea(
           bottom: false,
           child: Column(
@@ -475,13 +482,15 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       SizedBox(
-                        width: 220,
+                        width: filterWidth,
                         child: SingleChildScrollView(
-                          padding: const EdgeInsets.only(bottom: 24),
+                          padding: EdgeInsets.only(
+                            bottom: 24 + duoBottomInset(context),
+                          ),
                           child: _buildDesktopSidebarPanel(context, panelAsync),
                         ),
                       ),
-                      const SizedBox(width: 20),
+                      const SizedBox(width: filterGap),
                       Expanded(child: CustomScrollView(slivers: resultSlivers)),
                     ],
                   ),
@@ -493,7 +502,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       );
     }
 
-    return AmbientGlow(
+    return PageBackdrop(
       child: SafeArea(
         bottom: false,
         child: CustomScrollView(

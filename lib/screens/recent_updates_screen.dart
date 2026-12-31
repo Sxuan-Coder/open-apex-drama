@@ -4,9 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/drama.dart';
 import '../providers/data_providers.dart';
 import '../theme/app_colors.dart';
-import '../widgets/ambient_glow.dart';
 import '../widgets/drama_card.dart';
+import '../widgets/duo_layout.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/page_backdrop.dart';
 import '../widgets/page_header.dart';
 import '../widgets/page_layout.dart';
 import '../widgets/soft_chip.dart';
@@ -91,54 +92,71 @@ class _RecentUpdatesScreenState extends ConsumerState<RecentUpdatesScreen> {
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
-    final double horizontal = horizontalPagePadding(context);
+    final String key = dateKey(_selected);
+    final AsyncValue<List<Drama>> async = ref.watch(newReleasesProvider(key));
 
     return Scaffold(
-      backgroundColor: colors.page,
-      body: AmbientGlow(
-        child: Column(
-          children: <Widget>[
-            PageHeader(title: '最近更新', showBack: widget.showBack),
-            SizedBox(
-              height: 46,
-              // 只有 15 个日期，全部构建后用 ensureVisible 居中「今天」。
-              child: SingleChildScrollView(
-                controller: _daysController,
-                scrollDirection: Axis.horizontal,
-                padding: EdgeInsets.symmetric(horizontal: horizontal),
-                child: Row(
-                  children: <Widget>[
-                    for (int index = 0; index < _days.length; index++)
-                      ...<Widget>[
-                        if (index > 0) const SizedBox(width: 8),
-                        Center(
-                          key: dateKey(_days[index]) == dateKey(_today)
-                              ? _todayChipKey
-                              : null,
-                          child: SoftChip(
-                            dense: true,
-                            label: _dayLabel(_days[index]),
-                            selected: dateKey(_days[index]) == dateKey(_selected),
-                            onTap: () =>
-                                setState(() => _selected = _days[index]),
-                          ),
-                        ),
-                      ],
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Expanded(child: _buildBody(horizontal)),
-          ],
+      // 作为一级页签时底衬在外壳那层，自己的底色要让开。
+      backgroundColor: PageBackdrop.drawnOutside(context)
+          ? Colors.transparent
+          : colors.page,
+      body: PageBackdrop(
+        child: AdaptivePage(
+          showBack: widget.showBack,
+          // 边距与列数要按扣掉安全区后的宽度算，须取 AdaptivePage 之内的
+          // context。
+          child: Builder(
+            builder: (BuildContext context) {
+              final double horizontal = horizontalPagePadding(context);
+              return Column(
+                children: <Widget>[
+                  PageHeader(title: '最近更新', showBack: widget.showBack),
+                  SizedBox(
+                    height: 46,
+                    // 只有 15 个日期，全部构建后用 ensureVisible 居中「今天」。
+                    child: SingleChildScrollView(
+                      controller: _daysController,
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.symmetric(horizontal: horizontal),
+                      child: Row(
+                        children: <Widget>[
+                          for (int index = 0; index < _days.length; index++)
+                            ...<Widget>[
+                              if (index > 0) const SizedBox(width: 8),
+                              Center(
+                                key: dateKey(_days[index]) == dateKey(_today)
+                                    ? _todayChipKey
+                                    : null,
+                                child: SoftChip(
+                                  dense: true,
+                                  label: _dayLabel(_days[index]),
+                                  selected: dateKey(_days[index]) == dateKey(_selected),
+                                  onTap: () =>
+                                      setState(() => _selected = _days[index]),
+                                ),
+                              ),
+                            ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Expanded(child: _buildBody(context, horizontal, key, async)),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildBody(double horizontal) {
-    final String key = dateKey(_selected);
-    final AsyncValue<List<Drama>> async = ref.watch(newReleasesProvider(key));
+  Widget _buildBody(
+    BuildContext context,
+    double horizontal,
+    String key,
+    AsyncValue<List<Drama>> async,
+  ) {
     final double contentWidth = pageContentWidth(context);
     final int columns = dramaGridColumns(contentWidth);
 
@@ -172,7 +190,12 @@ class _RecentUpdatesScreenState extends ConsumerState<RecentUpdatesScreen> {
         final double cardWidth = (contentWidth - (columns - 1) * 11) / columns;
         final double itemExtent = cardWidth * 4 / 3 + 62;
         return GridView.builder(
-          padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 24),
+          padding: EdgeInsets.fromLTRB(
+            horizontal,
+            12,
+            horizontal,
+            24 + duoBottomInset(context),
+          ),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             mainAxisSpacing: 18,
@@ -196,7 +219,12 @@ class _RecentUpdatesScreenState extends ConsumerState<RecentUpdatesScreen> {
     final double cardWidth = (contentWidth - (columns - 1) * 11) / columns;
     final double itemExtent = cardWidth * 4 / 3 + 62;
     return GridView.builder(
-      padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 24),
+      padding: EdgeInsets.fromLTRB(
+        horizontal,
+        12,
+        horizontal,
+        24 + duoBottomInset(context),
+      ),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
         mainAxisSpacing: 18,

@@ -13,6 +13,7 @@ import '../theme/app_colors.dart';
 import '../widgets/ambient_glow.dart';
 import '../widgets/boss_key_capture_dialog.dart';
 import '../widgets/danmaku_settings_common.dart';
+import '../widgets/duo_layout.dart';
 import '../widgets/page_header.dart';
 import '../widgets/page_layout.dart';
 import '../widgets/setting_tile.dart';
@@ -44,314 +45,432 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final double horizontal = horizontalFormPadding(context);
     return Scaffold(
       backgroundColor: context.colors.page,
-      body: AmbientGlow(
-        child: Column(
-          children: <Widget>[
-            const PageHeader(title: '播放设置'),
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(horizontal, 10, horizontal, 28),
+      body: AmbientGlow(child: AdaptivePage(child: Builder(builder: _buildContent))),
+    );
+  }
+
+  /// 边距按 [AdaptivePage] 扣除安全区后的宽度算，因此放在它之下构建。
+  Widget _buildContent(BuildContext context) {
+    final double horizontal = horizontalFormPadding(context);
+    // 控制栏隐藏的分支判定与播放页的手机判定镜像（issue #181）：
+    // 手机（Android/iOS 且短边 <600）看手机档，其余（含平板、电视、
+    // 桌面与小窗）看桌面档；两行永远不同框，标题统一不带范围词。
+    // iPhone Duo 的内屏短边 669pt，但播放页把它算作手机，这里跟着算。
+    final bool isMobileBranch =
+        ((defaultTargetPlatform == TargetPlatform.android ||
+                defaultTargetPlatform == TargetPlatform.iOS) &&
+            MediaQuery.sizeOf(context).shortestSide < 600) ||
+        isIPhoneDuo(context);
+    return Column(
+      children: <Widget>[
+        const PageHeader(title: '播放设置'),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(horizontal, 10, horizontal, 28),
+            children: <Widget>[
+              const SettingsSectionTitle(text: '播放习惯'),
+              SettingsGroup(
                 children: <Widget>[
-                  const SettingsSectionTitle(text: '播放习惯'),
-                  SettingsGroup(
-                    children: <Widget>[
-                      ValueListenableBuilder<double>(
-                        valueListenable: playbackRateNotifier,
-                        builder:
-                            (
-                              BuildContext context,
-                              double rate,
-                              Widget? child,
-                            ) {
-                              return SettingTile(
-                                icon: Icons.speed_rounded,
-                                title: '默认倍速',
-                                value: _rateText(rate),
-                                onTap: () => _pickRate(context, rate),
-                              );
-                            },
-                      ),
-                      ValueListenableBuilder<String>(
-                        valueListenable: preferredDefinitionNotifier,
-                        builder:
-                            (
-                              BuildContext context,
-                              String definition,
-                              Widget? child,
-                            ) {
-                              return SettingTile(
-                                icon: Icons.hd_outlined,
-                                title: '默认清晰度',
-                                value: playbackDefinitionLabel(definition),
-                                onTap: () =>
-                                    _pickDefinition(context, definition),
-                              );
-                            },
-                      ),
-                      // 竖屏单击行为只在手机端生效，桌面展示会误导
-                      // （与下一集预加载的 Windows-only 同一约定）。
-                      if (Platform.isAndroid || Platform.isIOS)
-                        ValueListenableBuilder<PortraitControlsMode>(
-                          valueListenable: portraitControlsModeNotifier,
-                          builder:
-                              (
-                                BuildContext context,
-                                PortraitControlsMode mode,
-                                Widget? child,
-                              ) {
-                                return SettingTile(
-                                  icon: Icons.touch_app_rounded,
-                                  title: '竖屏控制栏',
-                                  value: mode.label,
-                                  onTap: () =>
-                                      _pickPortraitControls(context, mode),
-                                );
-                              },
-                        ),
-                      // 横屏上下滑动只在手机端生效（issue #175）；竖屏
-                      // 控制栏与本项同为移动端专属，桌面不展示。
-                      if (Platform.isAndroid || Platform.isIOS)
-                        ValueListenableBuilder<LandscapeVerticalGesture>(
-                          valueListenable: landscapeVerticalGestureNotifier,
-                          builder:
-                              (
-                                BuildContext context,
-                                LandscapeVerticalGesture mode,
-                                Widget? child,
-                              ) {
-                                return SettingTile(
-                                  icon: Icons.swap_vert_rounded,
-                                  title: '横屏上下滑动',
-                                  value: mode.label,
-                                  onTap: () =>
-                                      _pickLandscapeGesture(context, mode),
-                                );
-                              },
-                        ),
-                      ValueListenableBuilder<bool>(
-                        valueListenable: autoPlayNotifier,
-                        builder:
-                            (
-                              BuildContext context,
-                              bool enabled,
-                              Widget? child,
-                            ) {
-                              return SettingTile(
-                                icon: Icons.playlist_play_rounded,
-                                title: '自动连播下一集',
-                                showDivider: false,
-                                trailing: Switch(
-                                  value: enabled,
-                                  onChanged: (bool value) =>
-                                      saveAutoPlay(value),
-                                  materialTapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                              );
-                            },
-                      ),
-                    ],
+                  ValueListenableBuilder<double>(
+                    valueListenable: playbackRateNotifier,
+                    builder:
+                        (
+                          BuildContext context,
+                          double rate,
+                          Widget? child,
+                        ) {
+                          return SettingTile(
+                            icon: Icons.speed_rounded,
+                            title: '默认倍速',
+                            value: _rateText(rate),
+                            onTap: () => _pickRate(context, rate),
+                          );
+                        },
                   ),
-                  const SizedBox(height: 16),
-                  // 下一集预加载只在桌面播放链路生效，移动端展示会误导。
-                  if (Platform.isWindows) ...<Widget>[
-                    const SizedBox(height: 16),
-                    const SettingsSectionTitle(text: '画面与性能'),
-                    SettingsGroup(
-                      children: <Widget>[
-                        SettingTile(
-                          icon: Icons.bolt_rounded,
-                          title: '提前准备下一集',
-                          showDivider: false,
-                          trailing: Switch(
-                            value: _preloadEnabled,
-                            onChanged: (bool value) {
-                              setState(() => _preloadEnabled = value);
-                              saveWindowsPreload(value);
-                            },
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
+                  ValueListenableBuilder<String>(
+                    valueListenable: preferredDefinitionNotifier,
+                    builder:
+                        (
+                          BuildContext context,
+                          String definition,
+                          Widget? child,
+                        ) {
+                          return SettingTile(
+                            icon: Icons.hd_outlined,
+                            title: '默认清晰度',
+                            value: playbackDefinitionLabel(definition),
+                            onTap: () =>
+                                _pickDefinition(context, definition),
+                          );
+                        },
+                  ),
+                  // 竖屏单击行为只在手机端生效，桌面展示会误导
+                  // （与下一集预加载的 Windows-only 同一约定）。
+                  if (Platform.isAndroid || Platform.isIOS)
+                    ValueListenableBuilder<PortraitControlsMode>(
+                      valueListenable: portraitControlsModeNotifier,
+                      builder:
+                          (
+                            BuildContext context,
+                            PortraitControlsMode mode,
+                            Widget? child,
+                          ) {
+                            return SettingTile(
+                              icon: Icons.touch_app_rounded,
+                              title: '竖屏控制栏',
+                              value: mode.label,
+                              onTap: () =>
+                                  _pickPortraitControls(context, mode),
+                            );
+                          },
+                    ),
+                  // 横屏上下滑动只在手机端生效（issue #175）；竖屏
+                  // 控制栏与本项同为移动端专属，桌面不展示。
+                  if (Platform.isAndroid || Platform.isIOS)
+                    ValueListenableBuilder<LandscapeVerticalGesture>(
+                      valueListenable: landscapeVerticalGestureNotifier,
+                      builder:
+                          (
+                            BuildContext context,
+                            LandscapeVerticalGesture mode,
+                            Widget? child,
+                          ) {
+                            return SettingTile(
+                              icon: Icons.swap_vert_rounded,
+                              title: '横屏上下滑动',
+                              value: mode.label,
+                              onTap: () =>
+                                  _pickLandscapeGesture(context, mode),
+                            );
+                          },
+                    ),
+                  // 控制栏自动隐藏：按设备分支只展示一项（issue #181）。
+                  if (isMobileBranch)
+                    ValueListenableBuilder<int>(
+                      valueListenable: mobileControlsHideSecondsNotifier,
+                      builder:
+                          (
+                            BuildContext context,
+                            int seconds,
+                            Widget? child,
+                          ) {
+                            return SettingTile(
+                              icon: Icons.timer_outlined,
+                              title: '控制栏自动隐藏',
+                              value: controlsHideLabel(seconds),
+                              onTap: () =>
+                                  _pickMobileControlsHide(context, seconds),
+                            );
+                          },
+                    ),
+                  if (!isMobileBranch)
+                    ValueListenableBuilder<int>(
+                      valueListenable: desktopControlsHideSecondsNotifier,
+                      builder:
+                          (
+                            BuildContext context,
+                            int seconds,
+                            Widget? child,
+                          ) {
+                            return SettingTile(
+                              icon: Icons.timer_outlined,
+                              title: '控制栏自动隐藏',
+                              value: controlsHideLabel(seconds),
+                              onTap: () => _pickDesktopControlsHide(
+                                context,
+                                seconds,
+                              ),
+                            );
+                          },
+                    ),
+                  // 全屏北京时间（issue #202）：issue 只提 Android，其它平台
+                  // 顶栏/系统栏形态不同，先只在 Android 提供开关。
+                  // 用 defaultTargetPlatform 与视频兼容输出一致，测试可覆盖。
+                  if (defaultTargetPlatform == TargetPlatform.android)
+                    ValueListenableBuilder<bool>(
+                      valueListenable: fullscreenClockNotifier,
+                      builder:
+                          (
+                            BuildContext context,
+                            bool enabled,
+                            Widget? child,
+                          ) {
+                            return SettingTile(
+                              icon: Icons.schedule_rounded,
+                              title: '全屏显示北京时间',
+                              trailing: Switch(
+                                value: enabled,
+                                onChanged: (bool value) => unawaited(
+                                  saveFullscreenClock(value),
+                                ),
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            );
+                          },
+                    ),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: autoPlayNotifier,
+                    builder:
+                        (
+                          BuildContext context,
+                          bool enabled,
+                          Widget? child,
+                        ) {
+                          return SettingTile(
+                            icon: Icons.playlist_play_rounded,
+                            title: '自动连播下一集',
+                            showDivider: false,
+                            trailing: Switch(
+                              value: enabled,
+                              onChanged: (bool value) =>
+                                  saveAutoPlay(value),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          );
+                        },
+                  ),
+                ],
+              ),
+              // 控制栏隐藏的条件脚注（issue #181）：手机竖屏常显档时
+              // 手机档不生效（横屏仍生效，不置灰该行）；桌面端说明
+              // 小窗共用桌面档且移出小窗时立即隐藏。
+              if (isMobileBranch)
+                ValueListenableBuilder<PortraitControlsMode>(
+                  valueListenable: portraitControlsModeNotifier,
+                  builder:
+                      (
+                        BuildContext context,
+                        PortraitControlsMode mode,
+                        Widget? child,
+                      ) {
+                        if (mode != PortraitControlsMode.alwaysVisible) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                          child: Text(
+                            '竖屏控制栏为「常显」时，此设置不生效（横屏时仍生效）。',
+                            style: TextStyle(
+                              fontSize: 11,
+                              height: 1.5,
+                              color: context.colors.textTertiary,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  // 超分辨率设置只在 superResolutionSupported 支持的平台成立（issue #141）
-                  if (superResolutionSupported) ...<Widget>[
-                    if (Platform.isWindows)
-                      const SizedBox(height: 12)
-                    else ...<Widget>[
-                      const SizedBox(height: 16),
-                      const SettingsSectionTitle(text: '画面与性能'),
-                    ],
-                    const _SuperResolutionPrefsGroup(),
-                    const SizedBox(height: 12),
-                    Text(
-                      '播放页里的超分入口与这里共用同一份设置，改任意一处都会同步。',
-                      style: TextStyle(
-                        fontSize: 11,
-                        height: 1.5,
-                        color: context.colors.textTertiary,
-                      ),
-                    ),
-                  ],
-                  // 老板键只在桌面窗口体系成立（全局热键 + 隐藏窗口），
-                  // 移动端没有窗口可藏，展示会误导。用 defaultTargetPlatform
-                  // 与播放页判定一致，widget 测试可覆盖为桌面。
-                  if (defaultTargetPlatform == TargetPlatform.windows ||
-                      defaultTargetPlatform == TargetPlatform.macOS ||
-                      defaultTargetPlatform == TargetPlatform.linux) ...<Widget>[
-                    const SizedBox(height: 16),
-                    const SettingsSectionTitle(text: '老板键'),
-                    SettingsGroup(
-                      children: <Widget>[
-                        ValueListenableBuilder<bool>(
-                          valueListenable: bossKeyEnabledNotifier,
-                          builder:
-                              (
-                                BuildContext context,
-                                bool enabled,
-                                Widget? child,
-                              ) {
-                                return SettingTile(
-                                  icon: Icons.visibility_off_rounded,
-                                  title: '老板键',
-                                  trailing: Switch(
-                                    value: enabled,
-                                    onChanged: (bool value) =>
-                                        saveBossKeyEnabled(value),
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                );
-                              },
-                        ),
-                        ValueListenableBuilder<BossKeyCombo>(
-                          valueListenable: bossKeyComboNotifier,
-                          builder:
-                              (
-                                BuildContext context,
-                                BossKeyCombo combo,
-                                Widget? child,
-                              ) {
-                                return SettingTile(
-                                  icon: Icons.keyboard_rounded,
-                                  title: '组合键',
-                                  value: combo.label,
-                                  onTap: () async {
-                                    final BossKeyCombo? picked =
-                                        await showBossKeyCaptureDialog(context);
-                                    if (picked != null) {
-                                      await saveBossKeyCombo(picked);
-                                    }
-                                  },
-                                );
-                              },
-                        ),
-                        ValueListenableBuilder<bool>(
-                          valueListenable: bossAutoStopNotifier,
-                          builder:
-                              (
-                                BuildContext context,
-                                bool enabled,
-                                Widget? child,
-                              ) {
-                                return SettingTile(
-                                  icon: Icons.pause_circle_outline_rounded,
-                                  title: '隐藏时自动暂停',
-                                  showDivider: false,
-                                  trailing: Switch(
-                                    value: enabled,
-                                    onChanged: (bool value) =>
-                                        saveBossAutoStop(value),
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                );
-                              },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '播放时按上面设置的组合键立即隐藏窗口，再按一次恢复并继续播放；小窗模式下同样有效。',
-                      style: TextStyle(
-                        fontSize: 11,
-                        height: 1.5,
-                        color: context.colors.textTertiary,
-                      ),
-                    ),
-                  ],
-                  // 视频兼容输出只在 Android 上有意义（issue #150）：
-                  // 桌面与 iOS 没有该引擎分支的适用场景，展示只会误导。
-                  // 用 defaultTargetPlatform 与视频输出层口径一致；
-                  // widget 测试默认报 Android，开关交互可测。
-                  if (defaultTargetPlatform == TargetPlatform.android) ...<
-                    Widget
-                  >[
-                    const SizedBox(height: 16),
-                    const SettingsSectionTitle(text: '画面与性能'),
-                    SettingsGroup(
-                      children: <Widget>[
-                        ValueListenableBuilder<bool>(
-                          valueListenable: surfaceTextureCompatNotifier,
-                          builder:
-                              (
-                                BuildContext context,
-                                bool enabled,
-                                Widget? child,
-                              ) {
-                                return SettingTile(
-                                  icon: Icons.video_settings_rounded,
-                                  title: '视频兼容输出',
-                                  showDivider: false,
-                                  trailing: Switch(
-                                    value: enabled,
-                                    onChanged: (bool value) {
-                                      unawaited(
-                                        saveSurfaceTextureCompat(value),
-                                      );
-                                      unawaited(applySurfaceCompat(value));
-                                    },
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                );
-                              },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '部分电视盒子播放高清视频卡顿时可开启；已确认的问题机型会自动开启。修改后下次打开播放器生效。',
-                      style: TextStyle(
-                        fontSize: 11,
-                        height: 1.5,
-                        color: context.colors.textTertiary,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  const SettingsSectionTitle(text: '弹幕'),
-                  const _DanmakuPrefsGroup(),
-                  const SizedBox(height: 12),
-                  Text(
-                    '播放页里的同名开关与这里共用同一份设置，改任意一处都会同步。',
+                        );
+                      },
+                ),
+              if (!isMobileBranch &&
+                  (Platform.isWindows || Platform.isMacOS))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                  child: Text(
+                    '桌面窗口与小窗共用此设置；鼠标移出小窗窗口时，控制层会立即隐藏。',
                     style: TextStyle(
                       fontSize: 11,
                       height: 1.5,
                       color: context.colors.textTertiary,
                     ),
                   ),
+                ),
+              const SizedBox(height: 16),
+              // 下一集预加载只在桌面播放链路生效，移动端展示会误导。
+              if (Platform.isWindows) ...<Widget>[
+                const SizedBox(height: 16),
+                const SettingsSectionTitle(text: '画面与性能'),
+                SettingsGroup(
+                  children: <Widget>[
+                    SettingTile(
+                      icon: Icons.bolt_rounded,
+                      title: '提前准备下一集',
+                      showDivider: false,
+                      trailing: Switch(
+                        value: _preloadEnabled,
+                        onChanged: (bool value) {
+                          setState(() => _preloadEnabled = value);
+                          saveWindowsPreload(value);
+                        },
+                        materialTapTargetSize:
+                            MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              // 超分辨率设置只在 superResolutionSupported 支持的平台成立（issue #141）
+              if (superResolutionSupported) ...<Widget>[
+                if (Platform.isWindows)
+                  const SizedBox(height: 12)
+                else ...<Widget>[
+                  const SizedBox(height: 16),
+                  const SettingsSectionTitle(text: '画面与性能'),
                 ],
+                const _SuperResolutionPrefsGroup(),
+                const SizedBox(height: 12),
+                Text(
+                  '播放页里的超分入口与这里共用同一份设置，改任意一处都会同步。',
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.5,
+                    color: context.colors.textTertiary,
+                  ),
+                ),
+              ],
+              // 老板键只在桌面窗口体系成立（全局热键 + 隐藏窗口），
+              // 移动端没有窗口可藏，展示会误导。用 defaultTargetPlatform
+              // 与播放页判定一致，widget 测试可覆盖为桌面。
+              if (defaultTargetPlatform == TargetPlatform.windows ||
+                  defaultTargetPlatform == TargetPlatform.macOS ||
+                  defaultTargetPlatform == TargetPlatform.linux) ...<Widget>[
+                const SizedBox(height: 16),
+                const SettingsSectionTitle(text: '老板键'),
+                SettingsGroup(
+                  children: <Widget>[
+                    ValueListenableBuilder<bool>(
+                      valueListenable: bossKeyEnabledNotifier,
+                      builder:
+                          (
+                            BuildContext context,
+                            bool enabled,
+                            Widget? child,
+                          ) {
+                            return SettingTile(
+                              icon: Icons.visibility_off_rounded,
+                              title: '老板键',
+                              trailing: Switch(
+                                value: enabled,
+                                onChanged: (bool value) =>
+                                    saveBossKeyEnabled(value),
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            );
+                          },
+                    ),
+                    ValueListenableBuilder<BossKeyCombo>(
+                      valueListenable: bossKeyComboNotifier,
+                      builder:
+                          (
+                            BuildContext context,
+                            BossKeyCombo combo,
+                            Widget? child,
+                          ) {
+                            return SettingTile(
+                              icon: Icons.keyboard_rounded,
+                              title: '组合键',
+                              value: combo.label,
+                              onTap: () async {
+                                final BossKeyCombo? picked =
+                                    await showBossKeyCaptureDialog(context);
+                                if (picked != null) {
+                                  await saveBossKeyCombo(picked);
+                                }
+                              },
+                            );
+                          },
+                    ),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: bossAutoStopNotifier,
+                      builder:
+                          (
+                            BuildContext context,
+                            bool enabled,
+                            Widget? child,
+                          ) {
+                            return SettingTile(
+                              icon: Icons.pause_circle_outline_rounded,
+                              title: '隐藏时自动暂停',
+                              showDivider: false,
+                              trailing: Switch(
+                                value: enabled,
+                                onChanged: (bool value) =>
+                                    saveBossAutoStop(value),
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            );
+                          },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '播放时按上面设置的组合键立即隐藏窗口，再按一次恢复并继续播放；小窗模式下同样有效。',
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.5,
+                    color: context.colors.textTertiary,
+                  ),
+                ),
+              ],
+              // 视频兼容输出只在 Android 上有意义（issue #150）：
+              // 桌面与 iOS 没有该引擎分支的适用场景，展示只会误导。
+              // 用 defaultTargetPlatform 与视频输出层口径一致；
+              // widget 测试默认报 Android，开关交互可测。
+              if (defaultTargetPlatform == TargetPlatform.android) ...<
+                Widget
+              >[
+                const SizedBox(height: 16),
+                const SettingsSectionTitle(text: '画面与性能'),
+                SettingsGroup(
+                  children: <Widget>[
+                    ValueListenableBuilder<bool>(
+                      valueListenable: surfaceTextureCompatNotifier,
+                      builder:
+                          (
+                            BuildContext context,
+                            bool enabled,
+                            Widget? child,
+                          ) {
+                            return SettingTile(
+                              icon: Icons.video_settings_rounded,
+                              title: '视频兼容输出',
+                              showDivider: false,
+                              trailing: Switch(
+                                value: enabled,
+                                onChanged: (bool value) {
+                                  unawaited(
+                                    saveSurfaceTextureCompat(value),
+                                  );
+                                  unawaited(applySurfaceCompat(value));
+                                },
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            );
+                          },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '部分电视盒子播放高清视频卡顿时可开启；已确认的问题机型会自动开启。修改后下次打开播放器生效。',
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.5,
+                    color: context.colors.textTertiary,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              const SettingsSectionTitle(text: '弹幕'),
+              const _DanmakuPrefsGroup(),
+              const SizedBox(height: 12),
+              Text(
+                '播放页里的同名开关与这里共用同一份设置，改任意一处都会同步。',
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 1.5,
+                  color: context.colors.textTertiary,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -393,6 +512,28 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
       labelOf: (LandscapeVerticalGesture mode) => mode.label,
       onPick: (LandscapeVerticalGesture mode) =>
           saveLandscapeVerticalGesture(mode),
+    );
+  }
+
+  Future<void> _pickMobileControlsHide(BuildContext context, int current) {
+    return _pickOption<int>(
+      context,
+      title: '控制栏自动隐藏',
+      options: kControlsHideOptions,
+      selected: current,
+      labelOf: controlsHideLabel,
+      onPick: (int seconds) => saveMobileControlsHideSeconds(seconds),
+    );
+  }
+
+  Future<void> _pickDesktopControlsHide(BuildContext context, int current) {
+    return _pickOption<int>(
+      context,
+      title: '控制栏自动隐藏',
+      options: kControlsHideOptions,
+      selected: current,
+      labelOf: controlsHideLabel,
+      onPick: (int seconds) => saveDesktopControlsHideSeconds(seconds),
     );
   }
 
@@ -749,6 +890,9 @@ Future<void> _pickOption<T>(
     context: context,
     backgroundColor: context.colors.surface,
     isScrollControlled: true,
+    // iPhone Duo 上面板整体让开竖栏一侧的安全区；只在内部留白会让选项在
+    // 面板里偏向一侧。其它设备照旧。
+    useSafeArea: isIPhoneDuo(context),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
     ),

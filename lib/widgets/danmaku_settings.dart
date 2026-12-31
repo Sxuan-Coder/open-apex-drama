@@ -1,18 +1,22 @@
-import 'dart:io' show Platform;
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state/danmaku_prefs.dart';
 import '../theme/app_colors.dart';
 import 'danmaku_settings_common.dart';
 import 'danmaku_settings_panel.dart';
+import 'player_sheet_anchor.dart';
 
 /// 打开弹幕设置：桌面端浮动面板，移动端底部弹层。
 ///
 /// 两端共用同一份 [danmakuSettingsNotifier]，改动即时通知播放页重绘；
 /// 移动端只给少量预设档，桌面端给更细的档位与位置说明。
 Future<void> showDanmakuSettings(BuildContext context) {
-  if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+  // 用 defaultTargetPlatform 而不是 Platform.isXxx：真机上两者等价，
+  // widget 测试才能在桌面宿主上走到移动端分支。
+  if (defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.linux) {
     return showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.55),
@@ -23,6 +27,7 @@ Future<void> showDanmakuSettings(BuildContext context) {
     context: context,
     backgroundColor: AppTokens.immersiveSurface,
     isScrollControlled: true,
+    anchorPoint: playerSheetAnchor(context),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
     ),

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:openhongguo/openhongguo.dart';
 
 import '../../models/catalog.dart';
+import '../../models/comment.dart';
 import '../../models/danmaku_cue.dart';
 import '../../models/drama.dart';
 import '../../models/playback.dart';
@@ -1064,4 +1065,121 @@ class _Recommendation {
 
   final String title;
   final List<Drama> items;
+}
+
+/// 水果端 SDK 的评论与回复仓库实现。
+class SdkCommentRepository implements CommentRepository {
+  SdkCommentRepository({OpenhongguoService? service})
+      : _service = service ?? OpenhongguoService.instance;
+
+  final OpenhongguoService _service;
+
+  @override
+  Future<CommentPageData> seriesComments(
+    String seriesId, {
+    String cursor = '',
+    int pageSize = 20,
+  }) {
+    return _guardSdk<CommentPageData>(_service, NetOp.comments,
+        (OpenhongguoClient client) async {
+      final CommentPage page = await client.listSeriesComments(
+        seriesId,
+        CommentOptions(
+          cursor: cursor.isEmpty ? null : cursor,
+          pageSize: pageSize,
+        ),
+      );
+      return _commentPageFrom(page);
+    });
+  }
+
+  @override
+  Future<CommentPageData> episodeComments(
+    String seriesId,
+    String episodeId, {
+    String cursor = '',
+    int pageSize = 20,
+  }) {
+    return _guardSdk<CommentPageData>(_service, NetOp.comments,
+        (OpenhongguoClient client) async {
+      final CommentPage page = await client.listEpisodeComments(
+        seriesId,
+        episodeId,
+        CommentOptions(
+          cursor: cursor.isEmpty ? null : cursor,
+          pageSize: pageSize,
+        ),
+      );
+      return _commentPageFrom(page);
+    });
+  }
+
+  @override
+  Future<CommentReplyPageData> commentReplies(
+    String seriesId,
+    String commentId, {
+    String cursor = '',
+    int pageSize = 20,
+  }) {
+    return _guardSdk<CommentReplyPageData>(_service, NetOp.commentReplies,
+        (OpenhongguoClient client) async {
+      final CommentReplyPage page = await client.listCommentReplies(
+        seriesId,
+        commentId,
+        ReplyOptions(
+          cursor: cursor.isEmpty ? null : cursor,
+          pageSize: pageSize,
+        ),
+      );
+      return CommentReplyPageData(
+        items: <CommentReplyItem>[
+          for (final CommentReply item in page.items)
+            CommentReplyItem(
+              id: item.id,
+              text: item.text,
+              userName: item.userName,
+              userAvatar: item.userAvatar,
+              userBadge: item.userBadge,
+              replyToUser: item.replyToUser,
+              createdAt: _parseTimestamp(item.createdAt),
+              likes: item.likes,
+            ),
+        ],
+        total: page.total,
+        hasMore: page.hasMore && page.cursor.isNotEmpty,
+        cursor: page.cursor,
+      );
+    });
+  }
+
+  static CommentPageData _commentPageFrom(CommentPage page) {
+    return CommentPageData(
+      items: <CommentItem>[
+        for (final Comment item in page.items)
+          CommentItem(
+            id: item.id,
+            text: item.text,
+            userName: item.userName,
+            userAvatar: item.userAvatar,
+            userBadge: item.userBadge,
+            score: item.score,
+            scoreSuffix: item.scoreSuffix,
+            createdAt: _parseTimestamp(item.createdAt),
+            likes: item.likes,
+            replyCount: item.replyCount,
+          ),
+      ],
+      total: page.total,
+      hasMore: page.hasMore && page.cursor.isNotEmpty,
+      cursor: page.cursor,
+    );
+  }
+
+  static DateTime? _parseTimestamp(String raw) {
+    final String trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    return DateTime.tryParse(trimmed);
+  }
 }

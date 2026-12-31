@@ -42,6 +42,13 @@ Future<void> _tapShuffle(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+// 首页的「是否桌面」现在看 defaultTargetPlatform（真机上与 Platform.isXxx
+// 等价，测试里才能覆盖成移动端）。这组用例一直是在桌面宿主上、按没有
+// 轮播的桌面首页写的，固定下来。
+final TargetPlatformVariant _desktopHost = TargetPlatformVariant.only(
+  TargetPlatform.linux,
+);
+
 void main() {
   testWidgets('点击「换一换」后换成另一批内容', (WidgetTester tester) async {
     await _pumpHome(tester);
@@ -53,7 +60,7 @@ void main() {
     final Set<String> after = _gridOrder(tester).toSet();
     // 关键诉求：内容本身要变，而不是同一批重新排序。
     expect(after.intersection(before).length, lessThan(before.length));
-  });
+  }, variant: _desktopHost);
 
   testWidgets('连续点击「换一换」每次都换一批', (WidgetTester tester) async {
     await _pumpHome(tester);
@@ -69,7 +76,7 @@ void main() {
       );
       previous = current;
     }
-  });
+  }, variant: _desktopHost);
 
   testWidgets('切换频道后「换一换」仍然生效', (WidgetTester tester) async {
     await _pumpHome(tester);
@@ -84,5 +91,5 @@ void main() {
 
     final Set<String> after = _gridOrder(tester).toSet();
     expect(after.intersection(before).length, lessThan(before.length));
-  });
+  }, variant: _desktopHost);
 }

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../models/playback.dart';
 import '../services/diagnostic_log.dart';
 import 'video_output.dart';
 
@@ -47,6 +48,44 @@ const List<(PlayerErrorKind, List<String>)> _errorKeys = [
   (PlayerErrorKind.audio, ['ao/', 'audio', 'device']),
   (PlayerErrorKind.open, ['open', 'load']),
 ];
+
+/// 把分段流（如电影）的独立音轨挂到 mpv；没有独立音轨时清空列表。
+///
+/// 不能把 `audio-files` 设为空字符串：mpv 会把它当成一个空路径去打开，
+/// 短剧开流时报 `Cannot open file ''`。也不能用 `setProperty('audio-files', url)`
+/// 一次性写入：`audio-files` 是路径列表选项，Unix 平台按 `:` 分隔会把
+/// `https://...` 拆成两项；`change-list ... append` 单条追加不解析分隔符。
+Future<void> applyExternalAudioTrack(
+  Player player,
+  PlaybackBundle bundle,
+) async {
+  final dynamic platform = player.platform;
+  await platform.command(<String>['change-list', 'audio-files', 'clr', '']);
+  if (bundle.audioUrl.isNotEmpty) {
+    await platform.command(<String>[
+      'change-list',
+      'audio-files',
+      'append',
+      bundle.audioUrl,
+    ]);
+  }
+}
+
+/// FFmpeg 在 CENC/DASH 分片 seek 后可能报样本数与加密信息对不上。
+///
+/// 上游修复见 FFmpeg `038d8b6cfcf1`（2026-12-09，avformat/mov: retain
+/// encryption data for a populated initial moov）；当前预编译 libmpv
+/// （2026-11-23 构建）尚未包含，libmpv 升级后本兜底可单独回退。
+bool isCencEncryptionInfoError(String text) =>
+    text.contains('Incorrect number of samples in encryption info');
+
+/// mpv demuxer 连续读包失败后把流当成致命错误并结束（EOF）。
+///
+/// 多路播放器并存时，先销毁的 mpv 实例会把 FFmpeg 日志回调恢复成默认实现，
+/// 后续播放器收不到 FFmpeg 原文，只剩 mpv 自己的这条 error 日志；因此 CENC
+/// seek 兜底不能只匹配 FFmpeg 报错，还要兜住这条 fatal 日志。
+bool isCencDemuxerFatalError(String text) =>
+    text.contains('treating it as fatal error');
 
 /// 一路播放器的诊断探针：只订阅事件流、在固定节点记一条，不起定时器；
 /// 事件名与字段名固定，值只有布尔 / 数值 / 自带 enum，mpv 原文不落盘。

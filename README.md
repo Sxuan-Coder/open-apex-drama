@@ -47,8 +47,8 @@
 
 免登录、匿名设备直连，无需账号即可看全站。支持 Android、iOS、Windows、macOS 与 Linux，
 五个平台共用一套 Flutter 代码，提供内容浏览、播放、投屏、下载与观看数据同步。
-其中 Linux 为实验性支持：可看真实数据，有应用内更新提醒（网页下载后自行解压替换）；
-暂不支持投屏与 WebDAV 同步。
+其中 Linux 为实验性支持：可看真实数据，支持应用内自动更新与投屏（实验性）；
+暂不支持 WebDAV 同步。
 
 ### 内容浏览
 
@@ -80,7 +80,7 @@
 - **加密剧也能投**：加密的剧同样能直接投，电视上正常播放
 - **接回本地**：结束投屏时，电视停在哪一集、播到哪，手机 / 电脑自动接着往下看
 - **平台**：Android / Windows / macOS 默认开放；iOS 为实验性，需在设置开启后
-  手动输入电视 IP 添加设备；Linux 暂不支持投屏
+  手动输入电视 IP 添加设备；Linux 投屏入口开放（实验性，未做充分实机验收）
 
 ### 剧集下载与离线播放
 
@@ -118,7 +118,7 @@
 
 - **追剧 / 收藏 / 历史**：本地保存，启动即恢复，无需登录
 - **WebDAV 同步**：填入自己的 WebDAV 地址即可在多台设备间同步观看记录；
-  支持自动同步（带防抖与冷却限流）与每日自动检查
+  支持自动同步（带防抖与冷却限流）与每日自动检查（暂不支持 Linux）
 - **封面取色**：本地只存取色种子，过期后仍能还原封面渐变，不依赖图片链接
 
 ### 应用内更新
@@ -129,7 +129,7 @@
 - **下载先校验再安装**：安装包落盘前先校验完整性，不合格的包不会被安装
 - **一键安装**：Android 下载完成直接调起安装，Windows 提供安装器与 zip；iOS 检测到
   SideStore / AltStore 已安装时可直接递交 IPA 安装，未装则走网页下载；
-  macOS 与 Linux 只给网页下载，需自行解压替换
+  macOS 只给网页下载，需自行解压替换；Linux 下载后自动替换安装目录并重启应用
 
 ### 设置与隐私
 
@@ -149,7 +149,7 @@
 - Windows 10 / 11（x64）
 - iOS 15.0+
 - macOS 13.0+（Universal 通用包，原生支持 Intel x86_64 与 Apple Silicon arm64）
-- Linux x64（实验性，需要 GTK 3 与 libmpv；构建于 Ubuntu 24.04，实测 Ubuntu 20.04 及以上可运行）
+- Linux x64（实验性，需要 GTK 3 与 libmpv.so.2；官方包构建于 Ubuntu 24.04，要求 glibc ≥ 2.38）
 
 ## 下载与安装
 
@@ -167,9 +167,12 @@
   ```bash
   xattr -dr com.apple.quarantine /Applications/ApexDrama.app
   ```
-- **Linux**：下载 linux-x64.tar.gz，解压得到 `bundle/`，在终端运行 `./apexduanju`。
-  需要 GTK 3 与 libmpv：Ubuntu 24.04 / Debian 13 上执行 `sudo apt install libmpv2`，
-  Ubuntu 20.04 / 22.04 上包名是 `libmpv1`。构建于 Ubuntu 24.04，实测 Ubuntu 20.04 及以上可正常运行。
+- **Linux**：下载 linux-x64.tar.gz，解压得到 `bundle/`，在终端运行 `bundle/apexduanju`。
+  运行需 GTK 3 与 libmpv.so.2（Ubuntu 24.04 / Debian 13 执行 `sudo apt install libmpv2`）。
+  官方包构建于 Ubuntu 24.04，依赖 glibc ≥ 2.38，适用于 Ubuntu 24.04 / Debian 13 及更新系统；
+  Ubuntu 20.04 / 22.04 无法运行官方包，需按下方命令从源码自行构建。
+  已装好的 Linux 版支持应用内自动更新；也可用 `tool/install.sh` 一键安装/升级到
+  `~/.local/opt/apexduanju`（含菜单项与命令软链，见 [docs/build.md](docs/build.md)）。
 
 ## 从源码构建
 
@@ -264,10 +267,12 @@ flutter run --dart-define=USE_MOCK=true  # 用内置假数据启动，不连真�
 <!-- contributors:start -->
 <a href="https://github.com/Sxuan-Coder"><img src="https://github.com/Sxuan-Coder.png?size=64" width="48" height="48" alt="Sxuan-Coder" title="Sxuan-Coder"></a>
 <a href="https://github.com/jsjllymxbl"><img src="https://github.com/jsjllymxbl.png?size=64" width="48" height="48" alt="jsjllymxbl" title="jsjllymxbl"></a>
-<a href="https://github.com/Baiqibushitouxiang"><img src="https://github.com/Baiqibushitouxiang.png?size=64" width="48" height="48" alt="Baiqibushitouxiang" title="Baiqibushitouxiang"></a>
 <a href="https://github.com/ELDment"><img src="https://github.com/ELDment.png?size=64" width="48" height="48" alt="ELDment" title="ELDment"></a>
+<a href="https://github.com/Baiqibushitouxiang"><img src="https://github.com/Baiqibushitouxiang.png?size=64" width="48" height="48" alt="Baiqibushitouxiang" title="Baiqibushitouxiang"></a>
 <a href="https://github.com/Fs2qFtoS"><img src="https://github.com/Fs2qFtoS.png?size=64" width="48" height="48" alt="Fs2qFtoS" title="Fs2qFtoS"></a>
 <a href="https://github.com/tinkerbellqwq"><img src="https://github.com/tinkerbellqwq.png?size=64" width="48" height="48" alt="tinkerbellqwq" title="tinkerbellqwq"></a>
+<a href="https://github.com/BestMaxNA"><img src="https://github.com/BestMaxNA.png?size=64" width="48" height="48" alt="BestMaxNA" title="BestMaxNA"></a>
+<a href="https://github.com/Saki201"><img src="https://github.com/Saki201.png?size=64" width="48" height="48" alt="Saki201" title="Saki201"></a>
 <a href="https://github.com/cqc0101"><img src="https://github.com/cqc0101.png?size=64" width="48" height="48" alt="cqc0101" title="cqc0101"></a>
 <!-- contributors:end -->
 

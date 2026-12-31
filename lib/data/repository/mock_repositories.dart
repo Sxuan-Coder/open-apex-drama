@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../../models/catalog.dart';
+import '../../models/comment.dart';
 import '../../models/danmaku_cue.dart';
 import '../../models/drama.dart';
 import '../../models/drama_category.dart';
@@ -303,4 +304,142 @@ class MockPlaybackRepository implements PlaybackRepository {
     return const <DanmakuCue>[];
   }
 
+}
+
+/// 离线演示与测试用的评论仓库。
+class MockCommentRepository implements CommentRepository {
+  @override
+  Future<CommentPageData> seriesComments(
+    String seriesId, {
+    String cursor = '',
+    int pageSize = 20,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    final DateTime now = DateTime.now();
+    if (cursor == 'page2') {
+      return CommentPageData(
+        items: <CommentItem>[
+          CommentItem(
+            id: '$seriesId-review-3',
+            text: '熬夜一口气刷完，配角戏份也立得住，期待下一季！',
+            userName: '深夜追剧党',
+            score: '9',
+            scoreSuffix: '观看1小时后点评',
+            createdAt: now.subtract(const Duration(days: 2)),
+            likes: 186,
+          ),
+        ],
+        total: 3,
+        hasMore: false,
+      );
+    }
+    return CommentPageData(
+      items: <CommentItem>[
+        CommentItem(
+          id: '$seriesId-review-1',
+          text: '节奏明快不注水，前几集铺垫和后面的反转衔接得很顺畅，群像塑造尤其加分。',
+          userName: '影迷阿青',
+          userBadge: '出品方',
+          score: '10',
+          scoreSuffix: '观看2小时后点评',
+          createdAt: now.subtract(const Duration(hours: 3)),
+          likes: 1024,
+          replyCount: 2,
+        ),
+        CommentItem(
+          id: '$seriesId-review-2',
+          text: '服化道和台词都挺在线，没有硬凑误会的狗血桥段，推荐给喜欢强剧情的朋友。',
+          userName: '风轻云淡',
+          score: '10',
+          scoreSuffix: '观看3小时后点评',
+          createdAt: now.subtract(const Duration(days: 1)),
+          likes: 432,
+          replyCount: 1,
+        ),
+      ],
+      total: 3,
+      hasMore: true,
+      cursor: 'page2',
+    );
+  }
+
+  @override
+  Future<CommentPageData> episodeComments(
+    String seriesId,
+    String episodeId, {
+    String cursor = '',
+    int pageSize = 20,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    final DateTime now = DateTime.now();
+    if (cursor == 'ep-page2') {
+      return CommentPageData(
+        items: <CommentItem>[
+          CommentItem(
+            id: '$episodeId-c3',
+            text: '结尾卡点太会了，马上点下一集！',
+            userName: '追更小能手',
+            createdAt: now.subtract(const Duration(hours: 9)),
+            likes: 58,
+          ),
+        ],
+        total: 3,
+        hasMore: false,
+      );
+    }
+    return CommentPageData(
+      items: <CommentItem>[
+        CommentItem(
+          id: '$episodeId-c1',
+          text: '这一集开场高能，台词接梗笑死我了！',
+          userName: '夏雨悠悠',
+          createdAt: now.subtract(const Duration(minutes: 45)),
+          likes: 615,
+          replyCount: 2,
+        ),
+        CommentItem(
+          id: '$episodeId-c2',
+          text: '回头二刷才发现这集埋了个大伏笔，编剧细节拉满。',
+          userName: '细节控',
+          createdAt: now.subtract(const Duration(hours: 4)),
+          likes: 239,
+        ),
+      ],
+      total: 3,
+      hasMore: true,
+      cursor: 'ep-page2',
+    );
+  }
+
+  @override
+  Future<CommentReplyPageData> commentReplies(
+    String seriesId,
+    String commentId, {
+    String cursor = '',
+    int pageSize = 20,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final DateTime now = DateTime.now();
+    return CommentReplyPageData(
+      items: <CommentReplyItem>[
+        CommentReplyItem(
+          id: '$commentId-r1',
+          text: '同感，这段情绪递进特别到位！',
+          userName: '橘子汽水',
+          createdAt: now.subtract(const Duration(minutes: 30)),
+          likes: 19,
+        ),
+        CommentReplyItem(
+          id: '$commentId-r2',
+          text: '而且后面第 20 集还呼应上了。',
+          userName: '路人甲',
+          replyToUser: '橘子汽水',
+          createdAt: now.subtract(const Duration(minutes: 12)),
+          likes: 7,
+        ),
+      ],
+      total: 2,
+      hasMore: false,
+    );
+  }
 }

@@ -6,6 +6,7 @@ import 'package:foldable/foldable.dart';
 import 'app_state/appearance.dart';
 import 'app_state/route_observer.dart';
 import 'app_state/ui_scale.dart';
+import 'player/orientation_policy.dart';
 import 'player/screen_rotation.dart';
 import 'screens/app_shell.dart';
 import 'theme/app_theme.dart';
@@ -41,30 +42,33 @@ class ApexApp extends StatelessWidget {
         // 旋转画面包在最外层（含 Navigator）：根导航器的弹层要一起转。
         // 折痕桥接同理必须在 builder 内：挂 MaterialApp 外面时框架自建的
         // MediaQuery 会按 view.displayFeatures 覆盖掉桥接发布的值。
+        // 方向策略位于折痕桥接之下，退出播放后仍能跟随折叠姿态解除方向锁。
         // 界面缩放包在 FocusRingOverlay 内、Navigator 外：弹层一起缩放，
         // 焦点描边仍画在未缩放的父坐标系里。
         builder: (BuildContext context, Widget? child) {
           final Widget appChild = child ?? const SizedBox.shrink();
           return FoldableScope(
-            child: ScreenRotationScope(
-              child: FocusRingOverlay(
-                child: ValueListenableBuilder<UiScaleOption>(
-                  valueListenable: uiScaleOptionNotifier,
-                  child: appChild,
-                  builder:
-                      (
-                        BuildContext context,
-                        UiScaleOption option,
-                        Widget? scaledChild,
-                      ) {
-                        if (!uiScaleSupported) {
-                          return scaledChild!;
-                        }
-                        return UiScaleScope(
-                          scale: option.factor,
-                          child: scaledChild!,
-                        );
-                      },
+            child: OrientationPolicyScope(
+              child: ScreenRotationScope(
+                child: FocusRingOverlay(
+                  child: ValueListenableBuilder<UiScaleOption>(
+                    valueListenable: uiScaleOptionNotifier,
+                    child: appChild,
+                    builder:
+                        (
+                          BuildContext context,
+                          UiScaleOption option,
+                          Widget? scaledChild,
+                        ) {
+                          if (!uiScaleSupported) {
+                            return scaledChild!;
+                          }
+                          return UiScaleScope(
+                            scale: option.factor,
+                            child: scaledChild!,
+                          );
+                        },
+                  ),
                 ),
               ),
             ),

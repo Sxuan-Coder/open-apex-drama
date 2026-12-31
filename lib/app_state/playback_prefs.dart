@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../player/super_resolution.dart';
 import '../services/device_profile.dart';
 
-/// 全局播放偏好：倍速、自动连播、默认清晰度、桌面预加载。
+/// 全局播放偏好：倍速、自动连播、默认清晰度、桌面预加载、控制栏自动隐藏延时。
 ///
 /// 这些都是「用户习惯」而不是「单集状态」：在任意一部剧里调过之后，
 /// 换剧、切集、重启应用都沿用同一个值。模式与 appearance.dart /
@@ -94,12 +94,40 @@ LandscapeVerticalGesture landscapeVerticalGestureFromName(String? name) {
   return kDefaultLandscapeVerticalGesture;
 }
 
+/// 控制栏自动隐藏延时（秒，issue #181）：按输入方式分两份偏好——
+/// 手机档（短边 <600 的 Android/iOS，与播放页分支判定一致）默认 2 秒，
+/// 桌面档默认 3 秒；桌面小窗是鼠标窗口，并入桌面档（小窗移出区域时
+/// 立即渐隐由播放页小窗逻辑处理，不另设档位）。两档共用同一组
+/// 1/2/3 秒档位，设置页只展示当前设备分支那一项。
+/// 仅本地偏好，不进 WebDAV 同步；档位外脏值回落各自默认。
+const int kDefaultMobileControlsHideSeconds = 2;
+const int kDefaultDesktopControlsHideSeconds = 3;
+const List<int> kControlsHideOptions = <int>[1, 2, 3];
+
+final ValueNotifier<int> mobileControlsHideSecondsNotifier =
+    ValueNotifier<int>(kDefaultMobileControlsHideSeconds);
+final ValueNotifier<int> desktopControlsHideSecondsNotifier =
+    ValueNotifier<int>(kDefaultDesktopControlsHideSeconds);
+
+/// 设置页与播放页内弹层的档位文案。
+String controlsHideLabel(int seconds) => '$seconds 秒';
+
+int controlsHideFromValue(int? seconds, int fallback) {
+  return seconds != null && kControlsHideOptions.contains(seconds)
+      ? seconds
+      : fallback;
+}
+
 /// 视频兼容输出（issue #150）：开启后播放器视频输出走 SurfaceTexture
 /// 分支，绕开部分盒子 HEVC 硬解向 ImageReader Surface 分配缓冲失败
 /// 而回退软解的问题。默认关；名单设备首次启动自动开启（见
 /// [autoEnableSurfaceTextureCompatIfNeeded]），用户手动选过以手动为准。
 final ValueNotifier<bool> surfaceTextureCompatNotifier =
     ValueNotifier<bool>(false);
+
+/// 全屏播放时右上角显示北京时间（issue #202），默认关闭。
+/// 仅本地偏好，不进 WebDAV 同步；当前只在 Android 设置页提供入口。
+final ValueNotifier<bool> fullscreenClockNotifier = ValueNotifier<bool>(false);
 
 /// 用户是否已经有过明确选择（手动切过开关）：决定探测能否自动开启。
 bool _surfaceTextureCompatConfigured = false;
@@ -108,12 +136,98 @@ const String _kRateKey = 'playback.rate.v1';
 const String _kAutoPlayKey = 'playback.autoPlay.v1';
 const String _kDefinitionKey = 'playback.definition.v1';
 const String _windowsPreloadKey = 'playback.windowsPreload.v1';
+const String _kDesktopVolumeKey = 'playback.desktopVolume.v1';
+const String _kDesktopMutedKey = 'playback.desktopMuted.v1';
+const String _kDesktopLastNonZeroVolumeKey =
+    'playback.desktopLastNonZeroVolume.v1';
+// 兼容早期仅 Windows 版本写过的 key：读取时回退，写入统一写新 key。
+const String _kLegacyWindowsVolumeKey = 'playback.windowsVolume.v1';
+const String _kLegacyWindowsMutedKey = 'playback.windowsMuted.v1';
 const String _kSurfaceCompatKey = 'playback.surfaceTextureCompat.v1';
+const String _kFullscreenClockKey = 'playback.fullscreenClock.v1';
 const String _kPortraitControlsKey = 'playback.portraitControls.v1';
 const String _kLandscapeGestureKey = 'playback.landscapeVerticalGesture.v1';
+const String _kMobileControlsHideKey = 'playback.controlsHide.mobile.v1';
+const String _kDesktopControlsHideKey = 'playback.controlsHide.desktop.v1';
 const String _kSrModeKey = 'playback.superResolutionMode.v1';
 const String _kSrTierKey = 'playback.superResolutionTier.v1';
 bool windowsPreloadEnabled = true;
+
+/// 桌面端（Windows / macOS / Linux）全局播放音量默认值（0.0–1.0，对应播放器 0–100）。
+const double kDefaultDesktopVolume = 1.0;
+
+/// 音量不高于该阈值时按静音处理（与播放页滑杆判定一致）。
+const double kDesktopVolumeMuteThreshold = 0.01;
+
+/// 无有效历史非零音量时，取消静音的兜底音量。
+const double kDesktopUnmuteFallbackVolume = 0.5;
+
+/// 是否为使用应用内全局音量的桌面平台（Windows / macOS / Linux）。
+///
+/// 使用 [defaultTargetPlatform] 便于 widget 测试通过 override 覆盖各平台。
+bool get isDesktopAudioPlatform =>
+    defaultTargetPlatform == TargetPlatform.windows ||
+    defaultTargetPlatform == TargetPlatform.macOS ||
+    defaultTargetPlatform == TargetPlatform.linux;
+
+/// 桌面端全局音频状态：音量、静音与上次非零音量作为一个原子值对象，
+/// 避免同时更新时触发多次通知产生短暂撕裂态。
+@immutable
+class DesktopAudioState {
+  const DesktopAudioState({
+    this.volume = kDefaultDesktopVolume,
+    this.muted = false,
+    this.lastNonZeroVolume = kDefaultDesktopVolume,
+  });
+
+  final double volume;
+  final bool muted;
+
+  /// 最近一次有效的非零音量（> [kDesktopVolumeMuteThreshold]）：
+  /// 拖到 0 或点击静音时保留它，取消静音时恢复到该值；仅无有效历史值时
+  /// 回落到 [kDesktopUnmuteFallbackVolume]。
+  final double lastNonZeroVolume;
+
+  /// 下发给底层播放器的目标音量（0–100）。
+  double get effectivePlayerVolume => muted ? 0.0 : volume * 100;
+
+  /// 取消静音时应恢复到的目标音量（0.0–1.0）。
+  double get unmuteTargetVolume {
+    if (volume.isFinite && volume > kDesktopVolumeMuteThreshold) {
+      return volume.clamp(0.0, 1.0).toDouble();
+    }
+    if (lastNonZeroVolume.isFinite &&
+        lastNonZeroVolume > kDesktopVolumeMuteThreshold) {
+      return lastNonZeroVolume.clamp(0.0, 1.0).toDouble();
+    }
+    return kDesktopUnmuteFallbackVolume;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is DesktopAudioState &&
+      other.volume == volume &&
+      other.muted == muted &&
+      other.lastNonZeroVolume == lastNonZeroVolume;
+
+  @override
+  int get hashCode => Object.hash(volume, muted, lastNonZeroVolume);
+}
+
+/// 桌面端（Windows / macOS / Linux）全局播放音量与静音态：
+/// 跨剧、跨页（含看剧信息流）与重启后沿用；移动端不读写该值。
+final ValueNotifier<DesktopAudioState> desktopAudioNotifier =
+    ValueNotifier<DesktopAudioState>(const DesktopAudioState());
+
+Future<void>? _desktopAudioSaveInFlight;
+bool _desktopAudioSaveDirty = false;
+
+double? _parseStoredDesktopVolume(Object? raw) {
+  if (raw is! num) return null;
+  final double value = raw.toDouble();
+  if (!value.isFinite || value < 0.0 || value > 1.0) return null;
+  return value;
+}
 
 /// 超分偏好字符串 key（默认关闭、性能档）；枚举解析在 `player/super_resolution.dart`。
 final ValueNotifier<String> superResolutionModeNotifier = ValueNotifier<String>(
@@ -176,6 +290,8 @@ Future<void> loadPlaybackPrefs() async {
     final double? rate = prefs.getDouble(_kRateKey);
     windowsPreloadEnabled = prefs.getBool(_windowsPreloadKey) ?? true;
     autoPlayNotifier.value = prefs.getBool(_kAutoPlayKey) ?? true;
+    fullscreenClockNotifier.value =
+        prefs.getBool(_kFullscreenClockKey) ?? false;
     preferredDefinitionNotifier.value =
         prefs.getString(_kDefinitionKey) ?? '';
     portraitControlsModeNotifier.value = portraitControlsModeFromName(
@@ -183,6 +299,14 @@ Future<void> loadPlaybackPrefs() async {
     );
     landscapeVerticalGestureNotifier.value = landscapeVerticalGestureFromName(
       prefs.getString(_kLandscapeGestureKey),
+    );
+    mobileControlsHideSecondsNotifier.value = controlsHideFromValue(
+      prefs.getInt(_kMobileControlsHideKey),
+      kDefaultMobileControlsHideSeconds,
+    );
+    desktopControlsHideSecondsNotifier.value = controlsHideFromValue(
+      prefs.getInt(_kDesktopControlsHideKey),
+      kDefaultDesktopControlsHideSeconds,
     );
     final Object? surfaceCompat = prefs.get(_kSurfaceCompatKey);
     if (surfaceCompat is bool) {
@@ -195,6 +319,36 @@ Future<void> loadPlaybackPrefs() async {
     }
     if (rate != null && rate > 0) {
       playbackRateNotifier.value = rate;
+    }
+    if (isDesktopAudioPlatform) {
+      final Object? rawVolume = prefs.containsKey(_kDesktopVolumeKey)
+          ? prefs.get(_kDesktopVolumeKey)
+          : prefs.get(_kLegacyWindowsVolumeKey);
+      final double normalizedVolume =
+          _parseStoredDesktopVolume(rawVolume) ?? kDefaultDesktopVolume;
+      final Object? rawMuted = prefs.containsKey(_kDesktopMutedKey)
+          ? prefs.get(_kDesktopMutedKey)
+          : prefs.get(_kLegacyWindowsMutedKey);
+      final bool savedMuted = rawMuted is bool ? rawMuted : false;
+      final double? savedLastNonZero = _parseStoredDesktopVolume(
+        prefs.get(_kDesktopLastNonZeroVolumeKey),
+      );
+      final double normalizedLastNonZero;
+      if (savedLastNonZero != null &&
+          savedLastNonZero > kDesktopVolumeMuteThreshold) {
+        normalizedLastNonZero = savedLastNonZero;
+      } else if (normalizedVolume > kDesktopVolumeMuteThreshold) {
+        normalizedLastNonZero = normalizedVolume;
+      } else {
+        normalizedLastNonZero = kDesktopUnmuteFallbackVolume;
+      }
+      desktopAudioNotifier.value = DesktopAudioState(
+        volume: normalizedVolume,
+        muted: savedMuted || normalizedVolume <= kDesktopVolumeMuteThreshold,
+        lastNonZeroVolume: normalizedLastNonZero,
+      );
+    } else {
+      desktopAudioNotifier.value = const DesktopAudioState();
     }
     if (superResolutionSupported) {
       final SuperResolutionMode mode = SuperResolutionMode.fromStorage(
@@ -216,13 +370,121 @@ Future<void> loadPlaybackPrefs() async {
   } catch (_) {
     playbackRateNotifier.value = kDefaultPlaybackRate;
     autoPlayNotifier.value = true;
+    fullscreenClockNotifier.value = false;
     preferredDefinitionNotifier.value = '';
     portraitControlsModeNotifier.value = kDefaultPortraitControlsMode;
     landscapeVerticalGestureNotifier.value = kDefaultLandscapeVerticalGesture;
+    mobileControlsHideSecondsNotifier.value =
+        kDefaultMobileControlsHideSeconds;
+    desktopControlsHideSecondsNotifier.value =
+        kDefaultDesktopControlsHideSeconds;
     _surfaceTextureCompatConfigured = false;
     surfaceTextureCompatNotifier.value = false;
     superResolutionModeNotifier.value = 'off';
     superResolutionTierNotifier.value = 'performance';
+    desktopAudioNotifier.value = const DesktopAudioState();
+  }
+}
+
+/// 更新桌面端全局音量与静音态并串行落盘（尾合并，避免滑杆拖动并发写盘）。
+///
+/// - 当 [volume] 大于静音阈值且 [rememberNonZero] 为 true 时，同步更新
+///   `lastNonZeroVolume`；拖到 0 静音或仅切静音态时保留上次非零音量。
+/// - 滑杆连续拖动期间可将 [rememberNonZero] 设为 false，待松手若停在非零
+///   音量再提交，避免从 30% 拖到 0% 途中被极小中间帧覆盖。
+/// - 非桌面平台为空操作，不改动全局状态也不写盘。
+Future<void> saveDesktopAudioState({
+  double? volume,
+  bool? muted,
+  double? lastNonZeroVolume,
+  bool rememberNonZero = true,
+}) {
+  if (!isDesktopAudioPlatform) {
+    return Future<void>.value();
+  }
+  final DesktopAudioState current = desktopAudioNotifier.value;
+  final double nextVolume = (volume != null && volume.isFinite)
+      ? volume.clamp(0.0, 1.0).toDouble()
+      : current.volume;
+  final bool nextMuted = muted ?? current.muted;
+  double nextLastNonZero = current.lastNonZeroVolume;
+  if (lastNonZeroVolume != null &&
+      lastNonZeroVolume.isFinite &&
+      lastNonZeroVolume > kDesktopVolumeMuteThreshold) {
+    nextLastNonZero = lastNonZeroVolume.clamp(0.0, 1.0).toDouble();
+  } else if (rememberNonZero &&
+      !nextMuted &&
+      nextVolume > kDesktopVolumeMuteThreshold) {
+    nextLastNonZero = nextVolume;
+  }
+  if (!nextLastNonZero.isFinite ||
+      nextLastNonZero <= kDesktopVolumeMuteThreshold) {
+    nextLastNonZero = kDesktopUnmuteFallbackVolume;
+  }
+  desktopAudioNotifier.value = DesktopAudioState(
+    volume: nextVolume,
+    muted: nextMuted,
+    lastNonZeroVolume: nextLastNonZero,
+  );
+  return _enqueueDesktopAudioPersist();
+}
+
+/// 切换桌面端全局静音状态：
+/// - 静音时保留当前有效非零音量；
+/// - 取消静音时恢复到 `lastNonZeroVolume`（无有效历史值时兜底 50%）。
+Future<void> toggleDesktopMute() {
+  if (!isDesktopAudioPlatform) {
+    return Future<void>.value();
+  }
+  final DesktopAudioState current = desktopAudioNotifier.value;
+  if (current.muted) {
+    final double restored = current.unmuteTargetVolume;
+    return saveDesktopAudioState(
+      volume: restored,
+      muted: false,
+      lastNonZeroVolume: restored,
+    );
+  }
+  final double remembered = current.volume > kDesktopVolumeMuteThreshold
+      ? current.volume
+      : current.lastNonZeroVolume;
+  return saveDesktopAudioState(
+    volume: current.volume,
+    muted: true,
+    lastNonZeroVolume: remembered,
+  );
+}
+
+Future<void> _enqueueDesktopAudioPersist() {
+  _desktopAudioSaveDirty = true;
+  final Future<void>? existing = _desktopAudioSaveInFlight;
+  if (existing != null) {
+    return existing;
+  }
+  final Future<void> task = _flushDesktopAudioPersist();
+  _desktopAudioSaveInFlight = task;
+  return task;
+}
+
+Future<void> _flushDesktopAudioPersist() async {
+  try {
+    while (_desktopAudioSaveDirty) {
+      _desktopAudioSaveDirty = false;
+      final DesktopAudioState snapshot = desktopAudioNotifier.value;
+      try {
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        await prefs.setDouble(_kDesktopVolumeKey, snapshot.volume);
+        await prefs.setBool(_kDesktopMutedKey, snapshot.muted);
+        await prefs.setDouble(
+          _kDesktopLastNonZeroVolumeKey,
+          snapshot.lastNonZeroVolume,
+        );
+      } catch (_) {
+        // 落盘失败不影响本次播放，内存态已更新。
+      }
+    }
+  } finally {
+    _desktopAudioSaveInFlight = null;
   }
 }
 
@@ -290,6 +552,17 @@ Future<void> saveAutoPlay(bool enabled) async {
   }
 }
 
+/// 记住全屏北京时间开关；落盘失败仍沿用本次选择。
+Future<void> saveFullscreenClock(bool enabled) async {
+  fullscreenClockNotifier.value = enabled;
+  try {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kFullscreenClockKey, enabled);
+  } catch (_) {
+    // 落盘失败不影响本次播放。
+  }
+}
+
 /// 记住竖屏单击行为；落盘失败仍沿用本次选择。
 Future<void> savePortraitControlsMode(PortraitControlsMode mode) async {
   portraitControlsModeNotifier.value = mode;
@@ -307,6 +580,39 @@ Future<void> saveLandscapeVerticalGesture(LandscapeVerticalGesture mode) async {
   try {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kLandscapeGestureKey, mode.name);
+  } catch (_) {
+    // 落盘失败不影响本次播放。
+  }
+}
+
+/// 记住手机档控制栏自动隐藏延时；档位外的值忽略，落盘失败仍沿用本次选择。
+Future<void> saveMobileControlsHideSeconds(int seconds) =>
+    _saveControlsHideSeconds(
+      notifier: mobileControlsHideSecondsNotifier,
+      key: _kMobileControlsHideKey,
+      seconds: seconds,
+    );
+
+/// 记住桌面档控制栏自动隐藏延时（桌面窗口与小窗共用）。
+Future<void> saveDesktopControlsHideSeconds(int seconds) =>
+    _saveControlsHideSeconds(
+      notifier: desktopControlsHideSecondsNotifier,
+      key: _kDesktopControlsHideKey,
+      seconds: seconds,
+    );
+
+Future<void> _saveControlsHideSeconds({
+  required ValueNotifier<int> notifier,
+  required String key,
+  required int seconds,
+}) async {
+  if (!kControlsHideOptions.contains(seconds)) {
+    return;
+  }
+  notifier.value = seconds;
+  try {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(key, seconds);
   } catch (_) {
     // 落盘失败不影响本次播放。
   }

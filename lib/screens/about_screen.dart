@@ -6,6 +6,7 @@ import '../services/external_link.dart';
 import '../theme/app_colors.dart';
 import '../widgets/ambient_glow.dart';
 import '../widgets/app_pill_button.dart';
+import '../widgets/duo_layout.dart';
 import '../widgets/page_header.dart';
 import '../widgets/page_layout.dart';
 import '../widgets/setting_tile.dart';
@@ -42,94 +43,98 @@ class _AboutScreenState extends State<AboutScreen> {
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
-    final double horizontal = horizontalFormPadding(context);
 
     return Scaffold(
       backgroundColor: colors.page,
-      body: AmbientGlow(
-        child: Column(
-          children: <Widget>[
-            const PageHeader(title: '关于我们'),
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(horizontal, 10, horizontal, 28),
+      body: AmbientGlow(child: AdaptivePage(child: Builder(builder: _buildContent))),
+    );
+  }
+
+  /// 边距按 [AdaptivePage] 扣除安全区后的宽度算，因此放在它之下构建。
+  Widget _buildContent(BuildContext context) {
+    final AppColors colors = context.colors;
+    final double horizontal = horizontalFormPadding(context);
+    return Column(
+      children: <Widget>[
+        const PageHeader(title: '关于我们'),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(horizontal, 10, horizontal, 28),
+            children: <Widget>[
+              const SizedBox(height: 18),
+              _BrandCard(version: _version),
+              const SizedBox(height: 20),
+              _InfoGroup(
                 children: <Widget>[
-                  const SizedBox(height: 18),
-                  _BrandCard(version: _version),
-                  const SizedBox(height: 20),
-                  _InfoGroup(
-                    children: <Widget>[
-                      SettingTile(
-                        icon: Icons.code_rounded,
-                        title: '开源仓库',
-                        value: projectRepoShort,
-                        iconSize: 20,
-                        onTap: () => openInBrowser(context, projectRepoUrl),
-                      ),
-                      SettingTile(
-                        icon: Icons.language_rounded,
-                        title: '应用官网',
-                        value: projectWebsiteShort,
-                        iconSize: 20,
-                        onTap: () =>
-                            openInBrowser(context, projectWebsiteUrl),
-                      ),
-                      SettingTile(
-                        icon: Icons.person_outline_rounded,
-                        title: '作者',
-                        value: projectAuthorName,
-                        iconSize: 20,
-                        onTap: () =>
-                            openInBrowser(context, projectAuthorUrl),
-                      ),
-                      SettingTile(
-                        icon: Icons.star_outline_rounded,
-                        title: '给 open-apex-drama 点 Star',
-                        value: 'GitHub',
-                        showDivider: false,
-                        iconSize: 20,
-                        onTap: () => openInBrowser(context, projectRepoUrl),
-                      ),
-                    ],
+                  SettingTile(
+                    icon: Icons.code_rounded,
+                    title: '开源仓库',
+                    value: projectRepoShort,
+                    iconSize: 20,
+                    onTap: () => openInBrowser(context, projectRepoUrl),
                   ),
-                  const SizedBox(height: 22),
-                  AppPillButton(
-                    icon: Icons.star_rounded,
-                    label: '去 GitHub 点个 Star，支持持续更新',
-                    tone: AppButtonTone.gold,
-                    expand: true,
-                    onPressed: () => openInBrowser(context, projectRepoUrl),
+                  SettingTile(
+                    icon: Icons.language_rounded,
+                    title: '应用官网',
+                    value: projectWebsiteShort,
+                    iconSize: 20,
+                    onTap: () =>
+                        openInBrowser(context, projectWebsiteUrl),
                   ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'ApexDrama 是一款基于开源 SDK 的第三方短剧客户端：'
-                    '非官方、免登录，追剧 / 收藏 / 历史与个人资料等数据'
-                    '全部保存在你的设备上，不依赖任何后端账号体系。'
-                    '项目在 GitHub 开源，喜欢的话去给 '
-                    '$projectRepoName 点个 Star 吧！',
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.7,
-                      color: colors.textSecondary,
-                    ),
+                  SettingTile(
+                    icon: Icons.person_outline_rounded,
+                    title: '作者',
+                    value: projectAuthorName,
+                    iconSize: 20,
+                    onTap: () =>
+                        openInBrowser(context, projectAuthorUrl),
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    '免责声明：本项目基于非官方接口，仅供学习研究，'
-                    '禁止商业用途与大规模采集。接口与内容版权归原平台'
-                    '所有，使用风险自负。',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      height: 1.6,
-                      color: colors.textTertiary,
-                    ),
+                  SettingTile(
+                    icon: Icons.star_outline_rounded,
+                    title: '给 open-apex-drama 点 Star',
+                    value: 'GitHub',
+                    showDivider: false,
+                    iconSize: 20,
+                    onTap: () => openInBrowser(context, projectRepoUrl),
                   ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 22),
+              AppPillButton(
+                icon: Icons.star_rounded,
+                label: '去 GitHub 点个 Star，支持持续更新',
+                tone: AppButtonTone.gold,
+                expand: true,
+                onPressed: () => openInBrowser(context, projectRepoUrl),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'ApexDrama 是一款基于开源 SDK 的第三方短剧客户端：'
+                '非官方、免登录，追剧 / 收藏 / 历史与个人资料等数据'
+                '全部保存在你的设备上，不依赖任何后端账号体系。'
+                '项目在 GitHub 开源，喜欢的话去给 '
+                '$projectRepoName 点个 Star 吧！',
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.7,
+                  color: colors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                '免责声明：本项目基于非官方接口，仅供学习研究，'
+                '禁止商业用途与大规模采集。接口与内容版权归原平台'
+                '所有，使用风险自负。',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  height: 1.6,
+                  color: colors.textTertiary,
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

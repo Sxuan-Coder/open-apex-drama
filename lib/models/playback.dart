@@ -78,6 +78,7 @@ class PlaybackBundle {
     this.contentKeyHex = '',
     this.expiresAt = 0,
     this.durationSeconds = 0,
+    this.audioUrl = '',
   });
 
   final String episodeId;
@@ -90,7 +91,11 @@ class PlaybackBundle {
   final int expiresAt;
   final int durationSeconds;
 
+  /// 分段（DASH）作品的独立音轨地址；单文件流为空。
+  final String audioUrl;
+
   bool get hasKey => contentKeyHex.isNotEmpty;
+  bool get hasAudioTrack => audioUrl.isNotEmpty;
 
   /// 这条流此刻能否直接开：有地址、可解码，加密流还需要已拿到密钥。
   bool canPlay(StreamInfo stream) =>

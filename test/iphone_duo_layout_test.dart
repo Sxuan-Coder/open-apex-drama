@@ -21,6 +21,8 @@ import 'package:apexduanju/screens/app_shell.dart';
 import 'package:apexduanju/screens/home_screen.dart';
 import 'package:apexduanju/screens/player_screen.dart';
 import 'package:apexduanju/theme/app_theme.dart';
+import 'package:apexduanju/widgets/app_bottom_nav.dart';
+import 'package:apexduanju/widgets/duo_tab_bar.dart';
 
 Future<void> _pump(WidgetTester tester, Widget home) async {
   await tester.pumpWidget(
@@ -116,7 +118,11 @@ void main() {
       _useIos(tester, size, insets);
       addTearDown(tester.view.reset);
       await _pump(tester, const AppShell());
-      // 窄窗只有底部五签、宽窗侧边七签；页面上有的签逐个点一遍。
+      // 五签（底部或竖排）没有榜单 / 最近更新；导航上有的签逐个点一遍。
+      final Finder nav = find.byWidgetPredicate(
+        (Widget w) => w is DuoTabBar || w is AppBottomNav,
+      );
+      expect(nav, findsOneWidget);
       for (final String label in <String>[
         '分类',
         '看剧',
@@ -126,11 +132,17 @@ void main() {
         '我的',
         '首页',
       ]) {
-        final Finder tab = find.text(label);
+        final Finder tab = find.descendant(
+          of: nav,
+          matching: find.byWidgetPredicate(
+            (Widget w) => w is Semantics && w.properties.label == label,
+          ),
+        );
         if (tab.evaluate().isEmpty) {
+          expect(label, anyOf('榜单', '最近更新'));
           continue;
         }
-        await tester.tap(tab.first);
+        await tester.tap(tab);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: '$name/$label');
       }
@@ -173,7 +185,7 @@ void main() {
     final double pixelsBefore = scrollable.position.pixels;
     expect(pixelsBefore, greaterThan(0));
 
-    // 展开到内屏横向（951 宽 → 侧边栏），再转内屏竖向（669 宽 → 底部栏）。
+    // 展开到内屏横向（951 宽），再转内屏竖向（669 宽 → 底部栏）。
     tester.view.physicalSize = const Size(951, 669) * 3;
     await tester.pumpAndSettle();
     expect(tester.state(find.byType(HomeScreen)), same(before));

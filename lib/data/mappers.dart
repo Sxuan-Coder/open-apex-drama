@@ -172,5 +172,6 @@ PlaybackBundle bundleFrom(PlaybackResult result) {
     contentKeyHex: result.contentKey?.key ?? '',
     expiresAt: playback.expiresAt,
     durationSeconds: playback.durationSeconds,
+    audioUrl: playback.audioUrl,
   );
 }

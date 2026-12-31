@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:apexduanju/app.dart';
 import 'package:apexduanju/app_state/ui_scale.dart';
 import 'package:apexduanju/data/repository/mock_repositories.dart';
+import 'package:apexduanju/player/orientation_policy.dart';
 import 'package:apexduanju/providers/data_providers.dart';
 import 'package:apexduanju/screens/settings_screen.dart';
 import 'package:apexduanju/theme/app_theme.dart';
@@ -42,9 +44,7 @@ void main() {
     expect(prefs.getString('ui.scale.v1'), '150');
   });
 
-  testWidgets('UiScaleScope 缩小逻辑视口、放大绘制并保持点击命中', (
-    WidgetTester tester,
-  ) async {
+  testWidgets('UiScaleScope 缩小逻辑视口、放大绘制并保持点击命中', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1300, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -135,4 +135,118 @@ void main() {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('ui.scale.v1'), '130');
   }, skip: !uiScaleSupported);
+
+  testWidgets('缩放时键盘遮挡和安全边距保持实际显示大小', (tester) async {
+    tester.view.physicalSize = const Size(1500, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    MediaQueryData? scaledMedia;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            padding: const EdgeInsets.fromLTRB(30, 60, 15, 0),
+            viewPadding: const EdgeInsets.fromLTRB(30, 60, 15, 45),
+            viewInsets: const EdgeInsets.only(bottom: 300),
+            systemGestureInsets: const EdgeInsets.only(left: 24, right: 18),
+          ),
+          child: UiScaleScope(scale: 1.5, child: child!),
+        ),
+        home: Builder(
+          builder: (context) {
+            scaledMedia = MediaQuery.of(context);
+            return const SizedBox.expand();
+          },
+        ),
+      ),
+    );
+
+    expect(scaledMedia!.padding, const EdgeInsets.fromLTRB(20, 40, 10, 0));
+    expect(scaledMedia!.viewPadding, const EdgeInsets.fromLTRB(20, 40, 10, 30));
+    expect(scaledMedia!.viewInsets.bottom * 1.5, 300);
+    expect(
+      scaledMedia!.systemGestureInsets,
+      const EdgeInsets.only(left: 16, right: 12),
+    );
+  });
+
+  testWidgets('根应用切换缩放保留页面、弹层和上游方向策略', (tester) async {
+    tester.view.physicalSize = const Size(1500, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          catalogRepositoryProvider.overrideWithValue(MockCatalogRepository()),
+          playbackRepositoryProvider.overrideWithValue(
+            MockPlaybackRepository(),
+          ),
+          rankRepositoryProvider.overrideWithValue(MockRankRepository()),
+        ],
+        child: const ApexApp(),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.byType(OrientationPolicyScope), findsOneWidget);
+    expect(find.byType(UiScaleScope), findsOneWidget);
+
+    final NavigatorState navigator = tester.state(find.byType(Navigator).first);
+    navigator.push<void>(
+      MaterialPageRoute<void>(builder: (_) => const _ScaleProbePage()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('计数 0'));
+    await tester.pump();
+    await tester.tap(find.text('打开弹层'));
+    await tester.pumpAndSettle();
+
+    for (final option in [UiScaleOption.scale150, UiScaleOption.scale100]) {
+      await saveUiScale(option);
+      await tester.pumpAndSettle();
+      expect(tester.state(find.byType(Navigator).first), same(navigator));
+      expect(find.text('缩放中的弹层'), findsOneWidget);
+      expect(find.byType(OrientationPolicyScope), findsOneWidget);
+      expect(find.byType(UiScaleScope), findsOneWidget);
+    }
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('计数 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  }, skip: !uiScaleSupported);
+}
+
+class _ScaleProbePage extends StatefulWidget {
+  const _ScaleProbePage();
+
+  @override
+  State<_ScaleProbePage> createState() => _ScaleProbePageState();
+}
+
+class _ScaleProbePageState extends State<_ScaleProbePage> {
+  int _count = 0;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Column(
+      children: [
+        TextButton(
+          onPressed: () => setState(() => _count++),
+          child: Text('计数 $_count'),
+        ),
+        TextButton(
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) => const AlertDialog(content: Text('缩放中的弹层')),
+          ),
+          child: const Text('打开弹层'),
+        ),
+      ],
+    ),
+  );
 }

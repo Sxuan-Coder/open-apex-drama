@@ -6,6 +6,8 @@ import '../models/playback.dart';
 import '../models/series_detail.dart';
 import '../theme/detail_palette.dart';
 import 'app_pill_button.dart';
+import 'duo_fold.dart';
+import 'duo_layout.dart';
 import 'poster_artwork.dart';
 
 /// 桌面端 / 宽屏详情页双栏主体（宽度 >= 840px 时启用）。
@@ -29,6 +31,7 @@ class DramaDetailDesktopBody extends StatefulWidget {
     required this.onSelectSeason,
     required this.onPlay,
     this.isPreparingPlayback = false,
+    this.fold,
   });
 
   final Drama drama;
@@ -50,12 +53,21 @@ class DramaDetailDesktopBody extends StatefulWidget {
   /// 正在等分集加载：播放按钮禁用并改文案。
   final bool isPreparingPlayback;
 
+  /// 设备半折时两栏改按折痕分开；为空时按 [_infoWidthFactor] 分栏。
+  final DuoFoldSplit? fold;
+
   @override
   State<DramaDetailDesktopBody> createState() => _DramaDetailDesktopBodyState();
 }
 
 class _DramaDetailDesktopBodyState extends State<DramaDetailDesktopBody> {
   static const int _pageSize = 30;
+
+  /// iPhone Duo 上左栏的占比与上下限：内屏展平时跟着窗口收窄，免得右侧
+  /// 选集网格被挤到不足一半。其它设备左栏固定 [_infoMaxWidth]。
+  static const double _infoWidthFactor = 0.42;
+  static const double _infoMinWidth = 300;
+  static const double _infoMaxWidth = 396;
 
   int _rangeIndex = 0;
   bool _synopsisExpanded = false;
@@ -90,44 +102,56 @@ class _DramaDetailDesktopBodyState extends State<DramaDetailDesktopBody> {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        SizedBox(
-          width: 396,
-          child: _LeftInfoPanel(
-            drama: widget.drama,
-            totalCount: _totalCount,
-            selectedEpisode: widget.selectedEpisode,
-            isFavorite: widget.isFavorite,
-            onToggleFavorite: widget.onToggleFavorite,
-            onPlay: widget.onPlay,
-            isPreparingPlayback: widget.isPreparingPlayback,
-            synopsisExpanded: _synopsisExpanded,
-            onToggleSynopsis: () =>
-                setState(() => _synopsisExpanded = !_synopsisExpanded),
-          ),
-        ),
-        const SizedBox(width: 28),
-        Expanded(
-          child: _RightEpisodePanel(
-            totalCount: _totalCount,
-            isLoading: widget.isLoadingEpisodes,
-            selectedEpisode: widget.selectedEpisode,
-            rangeIndex: _rangeIndex,
-            pageSize: _pageSize,
-            seasons: widget.seasons,
-            selectedSeasonIndex: widget.selectedSeasonIndex,
-            onSelectSeason: widget.onSelectSeason,
-            onSelectRange: (int idx) => setState(() => _rangeIndex = idx),
-            onLocateCurrent: () =>
-                setState(() => _syncRangeToEpisode(widget.selectedEpisode)),
-            onSelectEpisode: widget.onSelectEpisode,
-            onDownloadEpisode: widget.onDownloadEpisode,
-            episodes: widget.episodes,
-          ),
-        ),
-      ],
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            SizedBox(
+              key: const Key('detail-info-column'),
+              width: widget.fold?.leading ??
+                  (isIPhoneDuo(context)
+                      ? (constraints.maxWidth * _infoWidthFactor).clamp(
+                          _infoMinWidth,
+                          _infoMaxWidth,
+                        )
+                      : _infoMaxWidth),
+              child: _LeftInfoPanel(
+                drama: widget.drama,
+                totalCount: _totalCount,
+                selectedEpisode: widget.selectedEpisode,
+                isFavorite: widget.isFavorite,
+                onToggleFavorite: widget.onToggleFavorite,
+                onPlay: widget.onPlay,
+                isPreparingPlayback: widget.isPreparingPlayback,
+                synopsisExpanded: _synopsisExpanded,
+                onToggleSynopsis: () =>
+                    setState(() => _synopsisExpanded = !_synopsisExpanded),
+              ),
+            ),
+            SizedBox(width: widget.fold?.gap ?? 28),
+            Expanded(
+              key: const Key('detail-episode-column'),
+              child: _RightEpisodePanel(
+                totalCount: _totalCount,
+                isLoading: widget.isLoadingEpisodes,
+                selectedEpisode: widget.selectedEpisode,
+                rangeIndex: _rangeIndex,
+                pageSize: _pageSize,
+                seasons: widget.seasons,
+                selectedSeasonIndex: widget.selectedSeasonIndex,
+                onSelectSeason: widget.onSelectSeason,
+                onSelectRange: (int idx) => setState(() => _rangeIndex = idx),
+                onLocateCurrent: () =>
+                    setState(() => _syncRangeToEpisode(widget.selectedEpisode)),
+                onSelectEpisode: widget.onSelectEpisode,
+                onDownloadEpisode: widget.onDownloadEpisode,
+                episodes: widget.episodes,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -459,18 +483,26 @@ class _RightEpisodePanelState extends State<_RightEpisodePanel> {
                 ),
               ),
               const SizedBox(width: 10),
-              Text(
-                widget.totalCount > 0
-                    ? widget.seasons.isNotEmpty
-                        ? '共 ${widget.totalCount} 集 · 当前第 ${widget.selectedEpisode} 集 · 点击季名可切换不同季'
-                        : '共 ${widget.totalCount} 集 · 当前第 ${widget.selectedEpisode} 集'
-                    : '暂未开播',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: palette.textSecondary,
+              // 双栏收窄后这行放不下完整提示，截断而不是溢出；放得下时
+              // 文字仍是自己的宽度，后面的按钮照旧靠右。
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    widget.totalCount > 0
+                        ? widget.seasons.isNotEmpty
+                            ? '共 ${widget.totalCount} 集 · 当前第 ${widget.selectedEpisode} 集 · 点击季名可切换不同季'
+                            : '共 ${widget.totalCount} 集 · 当前第 ${widget.selectedEpisode} 集'
+                        : '暂未开播',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: palette.textSecondary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
-              const Spacer(),
               if (rangeCount > 1)
                 TextButton(
                   onPressed: widget.onLocateCurrent,
@@ -569,6 +601,9 @@ class _RightEpisodePanelState extends State<_RightEpisodePanel> {
                     .clamp(5, 8);
                 final int count = endEp - startEp + 1;
                 return GridView.builder(
+                  // 不清零会把底部安全区当成内边距，卡片下方多出一截空白
+                  // （iPhone Duo 竖栏姿态页面一直铺到主屏幕指示条底下）。
+                  padding: isIPhoneDuo(context) ? EdgeInsets.zero : null,
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: count,
@@ -843,6 +878,8 @@ class _DesktopSeasonBarState extends State<_DesktopSeasonBar> {
               ),
             ),
             child: GridView.builder(
+              // 同上：iPhone Duo 上不把底部安全区当成内边距。
+              padding: isIPhoneDuo(context) ? EdgeInsets.zero : null,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: widget.seasons.length,

@@ -5,6 +5,7 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
@@ -22,6 +23,7 @@ import 'app_state/search_history.dart';
 import 'app_state/tv_prefs.dart';
 import 'app_state/ui_scale.dart';
 import 'app_state/update_channel_prefs.dart';
+import 'data/local/atomic_preferences_store.dart';
 import 'dev/perf_probe.dart';
 import 'providers/data_providers.dart';
 import 'services/device_profile.dart';
@@ -44,6 +46,11 @@ const bool _linuxSdkBridge = bool.fromEnvironment(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows) {
+    // Windows 下接管偏好平台存储为原子写 + 备份自愈，防磁盘满截断清空全部偏好。
+    // 必须在任何 SharedPreferences.getInstance() 之前设置。
+    SharedPreferencesStorePlatform.instance = AtomicPreferencesStore();
+  }
   final DiagnosticLog diagnostics = DiagnosticLog.instance;
   final onFlutterError = FlutterError.onError;
   FlutterError.onError = (FlutterErrorDetails details) {

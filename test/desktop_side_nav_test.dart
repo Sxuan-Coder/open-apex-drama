@@ -107,7 +107,8 @@ void main() {
     expect(find.byType(FollowingScreen), findsOneWidget);
 
     await drain(tester);
-  });
+    // 桌面窄窗：首页没有轮播，「最近更新」区块才在首屏。
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
   testWidgets('宽窗：底部按钮收起侧边栏只剩图标，展开恢复标签', (
     WidgetTester tester,

@@ -10,8 +10,10 @@ import '../services/external_link.dart';
 import '../services/update_prompt.dart';
 import '../services/update_service.dart';
 import '../theme/app_colors.dart';
-import '../widgets/ambient_glow.dart';
 import '../widgets/app_pill_button.dart';
+import '../widgets/duo_layout.dart';
+import '../widgets/duo_reflow.dart';
+import '../widgets/page_backdrop.dart';
 import '../widgets/page_layout.dart';
 import '../widgets/setting_tile.dart';
 import '../widgets/tv_text_field.dart';
@@ -81,6 +83,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final String? nickname = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
+      // 弹层挂在根导航上，拿到的是整窗安全区；iPhone Duo 上要自己让开
+      // 侧边状态栏，其它设备照旧。
+      useSafeArea: isIPhoneDuo(context),
       builder: (BuildContext sheetContext) {
         final AppColors colors = sheetContext.colors;
         return Padding(
@@ -179,8 +184,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  /// 折痕位置要在页面自己的 SafeArea 之外解出，页面主体放进它下面构建。
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ContentFoldScope(child: Builder(builder: _buildPage));
+
+  Widget _buildPage(BuildContext context) {
     final AppColors colors = context.colors;
     final double horizontal = horizontalPagePadding(context);
     final UserProfile profile = profileNotifier.value;
@@ -192,77 +201,114 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ref.watch(favoritesProvider).value?.length ?? 0;
     final int historyCount = ref.watch(historyProvider).value?.length ?? 0;
 
-    return AmbientGlow(
+    // iPhone Duo 内屏够宽时分两栏：身份、统计与按钮在左，菜单在右，一屏
+    // 看全。平板与桌面宽窗仍是居中单列（见下），不动。
+    final double contentWidth = pageContentWidth(context);
+    final PaneSplit? split = reflowsToTwoPanes(context, contentWidth)
+        ? paneSplit(context, width: contentWidth, margin: horizontal)
+        : null;
+
+    final List<Widget> identity = <Widget>[
+      _ProfileHeader(
+        nickname: profile.nickname,
+        userId: profile.userId,
+        avatarChar: profile.avatarChar,
+        onTap: _editProfile,
+      ),
+      const SizedBox(height: 20),
+      _StatsRow(
+        followingCount: followingCount,
+        favoriteCount: favoriteCount,
+        historyCount: historyCount,
+        onOpenFollowing: widget.onOpenFollowing,
+      ),
+      if (_showMembershipEntry) ...<Widget>[
+        const SizedBox(height: 20),
+        _MembershipBanner(onTap: () => openMembership(context)),
+      ],
+    ];
+    final Widget menu = _MenuPanel(
+      onOpenFollowing: widget.onOpenFollowing,
+      onOpenCategory: widget.onOpenCategory,
+    );
+    final List<Widget> actions = <Widget>[
+      if (UpdateService.isSupported) ...<Widget>[
+        AppPillButton(
+          icon: Icons.system_update_rounded,
+          label: _checkingUpdate ? '正在检查更新…' : '检查更新',
+          expand: true,
+          onPressed: _checkingUpdate ? null : _checkUpdate,
+        ),
+        const SizedBox(height: 10),
+      ],
+      AppPillButton(
+        icon: Icons.star_rounded,
+        label: '去 GitHub 给 $projectRepoName 点 Star',
+        tone: AppButtonTone.gold,
+        expand: true,
+        onPressed: () => openInBrowser(context, projectRepoUrl),
+      ),
+      const SizedBox(height: 12),
+      Center(
+        child: Text(
+          _version.isEmpty ? 'ApexDrama' : 'ApexDrama v$_version',
+          style: TextStyle(
+            fontSize: 10,
+            height: 1.2,
+            color: colors.textTertiary,
+          ),
+        ),
+      ),
+    ];
+
+    return PageBackdrop(
       bottomGlow: true,
       child: SafeArea(
         bottom: false,
         child: ListView(
-          padding: EdgeInsets.fromLTRB(horizontal, 16, horizontal, 28),
+          padding: EdgeInsets.fromLTRB(
+            horizontal,
+            16,
+            horizontal,
+            28 + duoBottomInset(context),
+          ),
           children: <Widget>[
-            // 桌面宽窗不再左右分栏：会员入口隐藏后左栏只剩头像与统计，
-            // 分栏会显得很空。统一居中单列并限制最大宽度，宽屏自然左右留白。
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: Column(
+            if (split != null)
+              // 两栏同高：按钮组贴左栏底，与菜单面板的底边对齐，
+              // 不让左栏比右栏短一截、底边参差。
+              TwoPaneRow(
+                split: split,
+                matchHeights: true,
+                leading: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
-                    _ProfileHeader(
-                      nickname: profile.nickname,
-                      userId: profile.userId,
-                      avatarChar: profile.avatarChar,
-                      onTap: _editProfile,
-                    ),
-                    const SizedBox(height: 20),
-                    _StatsRow(
-                      followingCount: followingCount,
-                      favoriteCount: favoriteCount,
-                      historyCount: historyCount,
-                      onOpenFollowing: widget.onOpenFollowing,
-                    ),
-                    if (_showMembershipEntry) ...<Widget>[
-                      const SizedBox(height: 20),
-                      _MembershipBanner(
-                        onTap: () => openMembership(context),
-                      ),
-                      const SizedBox(height: 16),
-                    ] else
-                      const SizedBox(height: 20),
-                    _MenuPanel(
-                      onOpenFollowing: widget.onOpenFollowing,
-                      onOpenCategory: widget.onOpenCategory,
-                    ),
-                    const SizedBox(height: 24),
-                    if (UpdateService.isSupported) ...<Widget>[
-                      AppPillButton(
-                        icon: Icons.system_update_rounded,
-                        label: _checkingUpdate ? '正在检查更新…' : '检查更新',
-                        expand: true,
-                        onPressed: _checkingUpdate ? null : _checkUpdate,
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    AppPillButton(
-                      icon: Icons.star_rounded,
-                      label: '去 GitHub 给 $projectRepoName 点 Star',
-                      tone: AppButtonTone.gold,
-                      expand: true,
-                      onPressed: () => openInBrowser(context, projectRepoUrl),
-                    ),
-                    const SizedBox(height: 12),
-                    Center(
-                      child: Text(
-                        _version.isEmpty ? 'ApexDrama' : 'ApexDrama v$_version',
-                        style: TextStyle(
-                          fontSize: 10,
-                          height: 1.2,
-                          color: colors.textTertiary,
-                        ),
-                      ),
+                    Column(children: identity),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 24),
+                      child: Column(children: actions),
                     ),
                   ],
                 ),
+                trailing: Align(alignment: Alignment.topCenter, child: menu),
+              )
+            else
+              // 桌面宽窗不再左右分栏：会员入口隐藏后左栏只剩头像与统计，
+              // 分栏会显得很空。统一居中单列并限制最大宽度，宽屏自然左右留白。
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Column(
+                    children: <Widget>[
+                      ...identity,
+                      // 会员入口后面间距略收，与原先一致。
+                      SizedBox(height: _showMembershipEntry ? 16 : 20),
+                      menu,
+                      const SizedBox(height: 24),
+                      ...actions,
+                    ],
+                  ),
+                ),
               ),
-            ),
           ],
         ),
       ),

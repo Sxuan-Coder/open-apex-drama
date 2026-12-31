@@ -5,6 +5,7 @@
 library;
 
 import '../../models/catalog.dart';
+import '../../models/comment.dart';
 import '../../models/danmaku_cue.dart';
 import '../../models/drama.dart';
 import '../../models/playback.dart';
@@ -87,6 +88,32 @@ abstract class PlaybackRepository {
   /// 一集的弹幕，按出现时间排序。分页在仓库层翻完；
   /// 拉取失败返回空列表（弹幕是锦上添花，不该影响播放）。
   Future<List<DanmakuCue>> danmaku(String seriesId, String episodeId);
+}
+
+/// 评论与楼中楼回复（独立契约，不影响现有片库与播放仓库的测试替身）。
+abstract class CommentRepository {
+  /// 整剧剧评的一页；[cursor] 为空读取第一页。
+  Future<CommentPageData> seriesComments(
+    String seriesId, {
+    String cursor = '',
+    int pageSize = 20,
+  });
+
+  /// 单集评论的一页；[cursor] 为空读取第一页。
+  Future<CommentPageData> episodeComments(
+    String seriesId,
+    String episodeId, {
+    String cursor = '',
+    int pageSize = 20,
+  });
+
+  /// 某条评论下的楼中楼回复一页；[cursor] 为空读取第一页。
+  Future<CommentReplyPageData> commentReplies(
+    String seriesId,
+    String commentId, {
+    String cursor = '',
+    int pageSize = 20,
+  });
 }
 
 /// 搜索结果的一页：条目 + 下一页游标。

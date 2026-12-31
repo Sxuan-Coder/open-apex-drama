@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 ///
 /// 通道 `apexduanju/screen` 只在 Android / iOS 注册（见 MainActivity.kt /
 /// AppDelegate.swift）：Android 改本窗口的 screenBrightness 属性、iOS 改
-/// UIScreen.brightness，都不需要系统设置权限。值域 0..1；页面退出后调用
+/// 正在显示本应用的那块屏的 UIScreen.brightness，都不需要系统设置权限。值域 0..1；页面退出后调用
 /// [reset] 恢复为「跟随系统」，避免窗口亮度残留到其他页面。
 ///
 /// 通道不存在 / 平台未注册（桌面、测试未 mock）一律降级为空操作：

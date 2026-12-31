@@ -6,10 +6,11 @@ import 'package:flutter/material.dart';
 import '../app_state/playback_prefs.dart';
 import '../app_state/tv_prefs.dart';
 import '../theme/app_colors.dart';
+import 'player_sheet_anchor.dart';
 
 /// 移动端播放页的「播放设置」弹层。
 ///
-/// 承接右栏和长按中间两个入口：清晰度、弹幕设置、自动播放、音量。
+/// 承接右栏和长按中间两个入口：清晰度、弹幕设置、自动播放、控制栏隐藏、音量。
 /// 不常用但需要在播放中快速调整的项集中在这里，避免底部控制行拥挤。
 Future<void> showPlayerActionsSheet(
   BuildContext context, {
@@ -31,6 +32,7 @@ Future<void> showPlayerActionsSheet(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    anchorPoint: playerSheetAnchor(context),
     builder: (BuildContext context) => PlayerActionsSheet(
       autoPlay: autoPlay,
       onAutoPlayChanged: onAutoPlayChanged,
@@ -108,6 +110,7 @@ class _PlayerActionsSheetState extends State<PlayerActionsSheet> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      anchorPoint: playerSheetAnchor(context),
       builder: (BuildContext context) {
         return SafeArea(
           top: false,
@@ -160,6 +163,7 @@ class _PlayerActionsSheetState extends State<PlayerActionsSheet> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      anchorPoint: playerSheetAnchor(context),
       builder: (BuildContext context) {
         return SafeArea(
           top: false,
@@ -193,6 +197,59 @@ class _PlayerActionsSheetState extends State<PlayerActionsSheet> {
                               : null,
                           onTap: () {
                             unawaited(saveLandscapeVerticalGesture(mode));
+                            Navigator.of(context).pop();
+                          },
+                        ),
+                  ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 控制栏自动隐藏三档选择（issue #181）：与竖屏控制栏同一叠层选择模式，
+  /// 选完只关选择层，本层行值由 [mobileControlsHideSecondsNotifier] 刷新；
+  /// 只写手机档，桌面档在播放设置页改。
+  void _pickControlsHide(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      anchorPoint: playerSheetAnchor(context),
+      builder: (BuildContext context) {
+        return SafeArea(
+          top: false,
+          child: Container(
+            decoration: const BoxDecoration(
+              color: AppTokens.immersiveSurface,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const _SheetHandle(),
+                for (final int seconds in kControlsHideOptions)
+                  ValueListenableBuilder<int>(
+                    valueListenable: mobileControlsHideSecondsNotifier,
+                    builder:
+                        (
+                          BuildContext context,
+                          int selected,
+                          Widget? child,
+                        ) => _SheetRow(
+                          icon: Icons.timer_outlined,
+                          label: controlsHideLabel(seconds),
+                          trailing: seconds == selected
+                              ? const Icon(
+                                  Icons.check_rounded,
+                                  size: 20,
+                                  color: Colors.white,
+                                )
+                              : null,
+                          onTap: () {
+                            unawaited(saveMobileControlsHideSeconds(seconds));
                             Navigator.of(context).pop();
                           },
                         ),
@@ -253,94 +310,117 @@ class _PlayerActionsSheetState extends State<PlayerActionsSheet> {
                 ],
               ),
             ),
-            _SheetRow(
-              icon: Icons.high_quality_rounded,
-              label: '清晰度',
-              value: quality,
-              onTap: () => _dismissThen(widget.onQuality),
-            ),
-            _SheetRow(
-              icon: Icons.subtitles_rounded,
-              label: '弹幕设置',
-              onTap: () => _dismissThen(widget.onDanmakuSettings),
-            ),
-            _SheetRow(
-              icon: widget.downloadDone
-                  ? Icons.download_done_rounded
-                  : Icons.download_rounded,
-              label: '下载本集',
-              value: widget.downloadLabel,
-              onTap: widget.downloadDone || widget.onDownload == null
-                  ? null
-                  : () => _dismissThen(widget.onDownload!),
-            ),
-            _SheetRow(
-              icon: Icons.play_circle_outline_rounded,
-              label: '自动播放',
-              trailing: _SheetSwitch(
-                value: _autoPlay,
-                onChanged: (bool value) {
-                  setState(() => _autoPlay = value);
-                  widget.onAutoPlayChanged(value);
-                },
-              ),
-            ),
-            // 「竖屏控制栏」：与设置页同一偏好，播放中直接切换当前生效。
-            if (widget.showPortraitControls)
-              ValueListenableBuilder<PortraitControlsMode>(
-                valueListenable: portraitControlsModeNotifier,
-                builder: (BuildContext context, PortraitControlsMode mode, _) =>
+            // 标题留在原位，各行放不下时在下面滚动：外屏横向只有 466pt 高，
+            // 立放时弹层只能用折痕以下的半屏。
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
                     _SheetRow(
-                      icon: Icons.touch_app_rounded,
-                      label: '竖屏控制栏',
-                      value: mode.label,
-                      onTap: () => _pickPortraitControls(context),
+                      icon: Icons.high_quality_rounded,
+                      label: '清晰度',
+                      value: quality,
+                      onTap: () => _dismissThen(widget.onQuality),
                     ),
-              ),
-            // 「横屏上下滑动」：与设置页同一偏好，播放中直接切换当前生效
-            // （issue #175）；只在手机横屏展示。
-            if (widget.showLandscapeGesture)
-              ValueListenableBuilder<LandscapeVerticalGesture>(
-                valueListenable: landscapeVerticalGestureNotifier,
-                builder:
-                    (
-                      BuildContext context,
-                      LandscapeVerticalGesture mode,
-                      _,
-                    ) => _SheetRow(
-                      icon: Icons.swap_vert_rounded,
-                      label: '横屏上下滑动',
-                      value: mode.label,
-                      onTap: () => _pickLandscapeGesture(context),
+                    _SheetRow(
+                      icon: Icons.subtitles_rounded,
+                      label: '弹幕设置',
+                      onTap: () => _dismissThen(widget.onDanmakuSettings),
                     ),
-              ),
-            // 「电视遥控模式」：与设置页同一开关，播放中也能快速切换
-            // （issue #88）。iOS 是触屏无遥控场景，不展示。
-            if (!kIsWeb && defaultTargetPlatform != TargetPlatform.iOS)
-              ValueListenableBuilder<bool>(
-                valueListenable: tvControlModeNotifier,
-                builder: (BuildContext context, bool enabled, _) => _SheetRow(
-                  icon: Icons.tv_rounded,
-                  label: '电视遥控模式',
-                  trailing: _SheetSwitch(
-                    value: enabled,
-                    onChanged: (bool value) =>
-                        unawaited(saveTvControlMode(value)),
-                  ),
+                    _SheetRow(
+                      icon: widget.downloadDone
+                          ? Icons.download_done_rounded
+                          : Icons.download_rounded,
+                      label: '下载本集',
+                      value: widget.downloadLabel,
+                      onTap: widget.downloadDone || widget.onDownload == null
+                          ? null
+                          : () => _dismissThen(widget.onDownload!),
+                    ),
+                    _SheetRow(
+                      icon: Icons.play_circle_outline_rounded,
+                      label: '自动播放',
+                      trailing: _SheetSwitch(
+                        value: _autoPlay,
+                        onChanged: (bool value) {
+                          setState(() => _autoPlay = value);
+                          widget.onAutoPlayChanged(value);
+                        },
+                      ),
+                    ),
+                    // 「竖屏控制栏」：与设置页同一偏好，播放中直接切换当前生效。
+                    if (widget.showPortraitControls)
+                      ValueListenableBuilder<PortraitControlsMode>(
+                        valueListenable: portraitControlsModeNotifier,
+                        builder: (BuildContext context, PortraitControlsMode mode, _) =>
+                            _SheetRow(
+                              icon: Icons.touch_app_rounded,
+                              label: '竖屏控制栏',
+                              value: mode.label,
+                              onTap: () => _pickPortraitControls(context),
+                            ),
+                      ),
+                    // 「横屏上下滑动」：与设置页同一偏好，播放中直接切换当前生效
+                    // （issue #175）；只在手机横屏展示。
+                    if (widget.showLandscapeGesture)
+                      ValueListenableBuilder<LandscapeVerticalGesture>(
+                        valueListenable: landscapeVerticalGestureNotifier,
+                        builder:
+                            (
+                              BuildContext context,
+                              LandscapeVerticalGesture mode,
+                              _,
+                            ) => _SheetRow(
+                              icon: Icons.swap_vert_rounded,
+                              label: '横屏上下滑动',
+                              value: mode.label,
+                              onTap: () => _pickLandscapeGesture(context),
+                            ),
+                      ),
+                    // 「电视遥控模式」：与设置页同一开关，播放中也能快速切换
+                    // （issue #88）。iOS 是触屏无遥控场景，不展示。
+                    if (!kIsWeb && defaultTargetPlatform != TargetPlatform.iOS)
+                      ValueListenableBuilder<bool>(
+                        valueListenable: tvControlModeNotifier,
+                        builder: (BuildContext context, bool enabled, _) => _SheetRow(
+                          icon: Icons.tv_rounded,
+                          label: '电视遥控模式',
+                          trailing: _SheetSwitch(
+                            value: enabled,
+                            onChanged: (bool value) =>
+                                unawaited(saveTvControlMode(value)),
+                          ),
+                        ),
+                      ),
+                    // 「控制栏自动隐藏」：与设置页同一份手机档偏好（issue #181），
+                    // 播放中直接切换，选完由 notifier 刷新本行值。
+                    ValueListenableBuilder<int>(
+                      valueListenable: mobileControlsHideSecondsNotifier,
+                      builder: (BuildContext context, int seconds, _) =>
+                          _SheetRow(
+                            icon: Icons.timer_outlined,
+                            label: '控制栏自动隐藏',
+                            value: controlsHideLabel(seconds),
+                            onTap: () => _pickControlsHide(context),
+                          ),
+                    ),
+                    _VolumeRow(
+                      volume: _muted ? 0 : _volume,
+                      muted: _muted,
+                      onChanged: (double value) {
+                        setState(() {
+                          _volume = value;
+                          _muted = value <= 0.01;
+                        });
+                        widget.onVolumeChanged(value);
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                 ),
               ),
-            _VolumeRow(
-              volume: _muted ? 0 : _volume,
-              muted: _muted,
-              onChanged: (double value) {
-                setState(() {
-                  _volume = value;
-                  _muted = value <= 0.01;
-                });
-                widget.onVolumeChanged(value);
-              },
             ),
-            const SizedBox(height: 8),
           ],
         ),
       ),

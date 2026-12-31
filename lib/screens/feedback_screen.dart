@@ -10,6 +10,7 @@ import '../services/external_link.dart';
 import '../services/net_diagnostics.dart';
 import '../theme/app_colors.dart';
 import '../widgets/ambient_glow.dart';
+import '../widgets/duo_layout.dart';
 import '../widgets/page_header.dart';
 import '../widgets/page_layout.dart';
 import '../widgets/setting_tile.dart';
@@ -165,71 +166,77 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
-    final double horizontal = horizontalPagePadding(context);
 
     return Scaffold(
       backgroundColor: colors.page,
-      body: AmbientGlow(
-        child: Column(
-          children: <Widget>[
-            const PageHeader(title: '意见反馈'),
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(horizontal, 10, horizontal, 28),
+      body: AmbientGlow(child: AdaptivePage(child: Builder(builder: _buildContent))),
+    );
+  }
+
+  /// 边距按 [AdaptivePage] 扣除安全区后的宽度算，因此放在它之下构建。
+  Widget _buildContent(BuildContext context) {
+    // 整段文字的阅读页：Duo 内屏横向限宽，其余沿用页面边距。
+    final double horizontal = DuoPose.of(context) == null
+        ? horizontalPagePadding(context)
+        : horizontalFormPadding(context);
+    return Column(
+      children: <Widget>[
+        const PageHeader(title: '意见反馈'),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(horizontal, 10, horizontal, 28),
+            children: <Widget>[
+              if (widget.fallbackReason != null) ...<Widget>[
+                _FallbackFeedbackCard(
+                  reason: widget.fallbackReason!,
+                  submitting: _submittingFallback,
+                  onSubmit: _submitFallbackFeedback,
+                ),
+                const SizedBox(height: 16),
+              ],
+              SettingsGroup(
                 children: <Widget>[
-                  if (widget.fallbackReason != null) ...<Widget>[
-                    _FallbackFeedbackCard(
-                      reason: widget.fallbackReason!,
-                      submitting: _submittingFallback,
-                      onSubmit: _submitFallbackFeedback,
+                  SettingTile(
+                    icon: Icons.bug_report_outlined,
+                    title: '报告问题 / 播放异常',
+                    value: 'GitHub Issue',
+                    onTap: () => _openIssue(
+                      label: 'bug',
+                      titlePrefix: '[Bug] ',
+                      promptBody: '### 问题描述\n\n### 复现步骤\n1. \n2. \n',
                     ),
-                    const SizedBox(height: 16),
-                  ],
-                  SettingsGroup(
-                    children: <Widget>[
-                      SettingTile(
-                        icon: Icons.bug_report_outlined,
-                        title: '报告问题 / 播放异常',
-                        value: 'GitHub Issue',
-                        onTap: () => _openIssue(
-                          label: 'bug',
-                          titlePrefix: '[Bug] ',
-                          promptBody: '### 问题描述\n\n### 复现步骤\n1. \n2. \n',
-                        ),
-                      ),
-                      SettingTile(
-                        icon: Icons.lightbulb_outline_rounded,
-                        title: '提交功能建议',
-                        value: 'GitHub Issue',
-                        onTap: () => _openIssue(
-                          label: 'enhancement',
-                          titlePrefix: '[建议] ',
-                          promptBody: '### 期望功能\n\n### 使用场景\n',
-                        ),
-                      ),
-                      SettingTile(
-                        icon: Icons.copy_all_rounded,
-                        title: '复制环境信息与反馈模板',
-                        value: '无账号可用',
-                        onTap: _copyTemplate,
-                      ),
-                      SettingTile(
-                        icon: Icons.article_outlined,
-                        title: '复制脱敏诊断日志',
-                        value: _copyingLog ? '生成中…' : '排查故障用',
-                        showDivider: false,
-                        onTap: _copyingLog ? null : _copyDiagnostics,
-                      ),
-                    ],
                   ),
-                  const SizedBox(height: 16),
-                  const _FaqCard(),
+                  SettingTile(
+                    icon: Icons.lightbulb_outline_rounded,
+                    title: '提交功能建议',
+                    value: 'GitHub Issue',
+                    onTap: () => _openIssue(
+                      label: 'enhancement',
+                      titlePrefix: '[建议] ',
+                      promptBody: '### 期望功能\n\n### 使用场景\n',
+                    ),
+                  ),
+                  SettingTile(
+                    icon: Icons.copy_all_rounded,
+                    title: '复制环境信息与反馈模板',
+                    value: '无账号可用',
+                    onTap: _copyTemplate,
+                  ),
+                  SettingTile(
+                    icon: Icons.article_outlined,
+                    title: '复制脱敏诊断日志',
+                    value: _copyingLog ? '生成中…' : '排查故障用',
+                    showDivider: false,
+                    onTap: _copyingLog ? null : _copyDiagnostics,
+                  ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 16),
+              const _FaqCard(),
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

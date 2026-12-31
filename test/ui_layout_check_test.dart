@@ -874,7 +874,7 @@ void main() {
     expect(calls.first.method, 'setAspectRatio');
     expect(calls.first.arguments, 720 / 1280);
     expect(calls.where((call) => call.method == 'enter').single.arguments, isTrue);
-    await tester.dragFrom(const Offset(14, 65), const Offset(40, 10));
+    await tester.dragFrom(const Offset(14, 20), const Offset(40, 10));
     expect(
       calls.map((call) => call.method),
       <String>['setAspectRatio', 'enter', 'drag'],
@@ -1009,7 +1009,7 @@ void main() {
     expect(find.byTooltip('返回播放窗口'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.dragFrom(const Offset(14, 65), const Offset(40, 10));
+    await tester.dragFrom(const Offset(14, 20), const Offset(40, 10));
     await tester.pump();
     expect(calls.last.method, 'drag');
 
@@ -1780,6 +1780,8 @@ class _MiniPlayerBackend extends media.PlatformPlayer {
   }
 
   Future<void> setProperty(String key, String value) async {}
+
+  Future<void> command(List<String> args) async {}
 
   // 播放页改成「先 play:false 开流、seek 到位再起播」后，起播会显式调
   // play/pause；假播放器不实现会抛 UnimplementedError，页面直接落错误态。

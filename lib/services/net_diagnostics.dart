@@ -47,6 +47,12 @@ enum NetOp {
   /// 弹幕。
   danmaku,
 
+  /// 剧评与单集评论。
+  comments,
+
+  /// 评论楼中楼回复。
+  commentReplies,
+
   /// WebDAV 同步。
   sync,
 }

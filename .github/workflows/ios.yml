@@ -48,6 +48,23 @@ jobs:
       - name: Build iOS (release, no codesign)
         run: flutter build ios --release --no-codesign
 
+      # iPhone Duo 的内屏铺满与竖排栏都要求 iOS 27.1+ SDK；旧 SDK 打的包在 Duo 上
+      # 只会居中留白。镜像默认 Xcode 一旦回退就在这里拦住，不让它悄悄发出去。
+      - name: Verify iOS SDK (>= 27.1)
+        run: |
+          set -eu
+          sdk=$(/usr/libexec/PlistBuddy -c 'Print :DTSDKName' build/ios/iphoneos/Runner.app/Info.plist)
+          echo "DTSDKName=$sdk"
+          ver="${sdk#iphoneos}"
+          major="${ver%%.*}"
+          rest="${ver#*.}"
+          minor="${rest%%.*}"
+          if [ "$ver" = "$major" ]; then minor=0; fi
+          if [ "$major" -lt 27 ] || { [ "$major" -eq 27 ] && [ "$minor" -lt 1 ]; }; then
+            echo "::error::iOS SDK $ver 过旧，iPhone Duo 适配需要 27.1 及以上"
+            exit 1
+          fi
+
       - name: Package unsigned IPA
         run: |
           set -eu

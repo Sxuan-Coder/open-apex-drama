@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,11 +8,13 @@ import '../models/drama.dart';
 import '../providers/sync_providers.dart';
 import '../providers/watch_providers.dart';
 import '../theme/app_colors.dart';
-import '../widgets/ambient_glow.dart';
+import '../widgets/duo_layout.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/app_pill_button.dart';
 import '../widgets/drama_card.dart';
+import '../widgets/duo_fold.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/page_backdrop.dart';
 import '../widgets/page_layout.dart';
 import '../widgets/poster_artwork.dart';
 import '../widgets/section_header.dart';
@@ -40,7 +44,7 @@ class FollowingScreen extends StatelessWidget {
     final AppColors colors = context.colors;
     final double horizontal = horizontalPagePadding(context);
 
-    return AmbientGlow(
+    return PageBackdrop(
       bottomGlow: true,
       child: SafeArea(
         bottom: false,
@@ -219,26 +223,51 @@ class _ContinueTab extends ConsumerWidget {
     }
 
     // 桌面宽窗多列：继续观看卡由单列大卡改为 2-3 列并排，提高空间利用率。
-    final double width = MediaQuery.sizeOf(context).width;
-    final int columns = width >= 1160 ? 3 : (width >= 720 ? 2 : 1);
+    // 矮窗（iPhone Duo 外屏横向）单张大卡会占满一屏，也并排两张。
+    final Size size = MediaQuery.sizeOf(context);
+    final bool wide = size.width >= 720;
+    final bool shortWindow = size.width >= 560 && size.height < size.width;
+    final int columns = size.width >= 1160
+        ? 3
+        : (wide || shortWindow ? 2 : 1);
+    // 半折时两列分居折痕两侧。折痕只在内屏：矮窗并排的两张是外屏的排法，
+    // 不拆。
+    final DuoFoldSplit? fold = columns == 2 && wide
+        ? duoFoldSplitInPane(context, margin: horizontal)
+        : null;
+    // 半折后两列不等宽：封面统一按窄的一列定高，同一行的两张卡才齐平。
+    double coverRatio(int column) {
+      if (fold == null) {
+        return _coverRatio;
+      }
+      final double trailing =
+          size.width - horizontal * 2 - fold.leading - fold.gap;
+      final double width = column == 0 ? fold.leading : trailing;
+      return _coverRatio * width / math.min(fold.leading, trailing);
+    }
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(horizontal, 18, horizontal, 28),
+      padding: EdgeInsets.fromLTRB(
+        horizontal,
+        18,
+        horizontal,
+        28 + duoBottomInset(context),
+      ),
       children: <Widget>[
         for (int i = 0; i < continueList.length; i += columns)
           Padding(
             padding: const EdgeInsets.only(bottom: 20),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: DuoFoldRow(
+              fold: fold,
+              gap: 16,
               children: <Widget>[
-                for (int j = i; j < i + columns; j++) ...<Widget>[
-                  Expanded(
-                    child: j < continueList.length
-                        ? _ContinueCard(snapshot: continueList[j])
-                        : const SizedBox.shrink(),
-                  ),
-                  if (j < i + columns - 1) const SizedBox(width: 16),
-                ],
+                for (int j = i; j < i + columns; j++)
+                  j < continueList.length
+                      ? _ContinueCard(
+                          snapshot: continueList[j],
+                          coverRatio: coverRatio(j - i),
+                        )
+                      : const SizedBox.shrink(),
               ],
             ),
           ),
@@ -282,10 +311,14 @@ class _ContinueTab extends ConsumerWidget {
   }
 }
 
+/// 继续观看卡封面的宽高比。
+const double _coverRatio = 1.48;
+
 class _ContinueCard extends StatelessWidget {
-  const _ContinueCard({required this.snapshot});
+  const _ContinueCard({required this.snapshot, required this.coverRatio});
 
   final WatchSnapshot snapshot;
+  final double coverRatio;
 
   @override
   Widget build(BuildContext context) {
@@ -303,7 +336,7 @@ class _ContinueCard extends StatelessWidget {
             onTap: () =>
                 openPlayer(context, drama, episodeNumber: snapshot.lastEpisodeNumber),
             child: AspectRatio(
-              aspectRatio: 1.48,
+              aspectRatio: coverRatio,
               child: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
@@ -498,7 +531,12 @@ class _FavoritesTab extends ConsumerWidget {
     }
 
     return GridView.builder(
-      padding: EdgeInsets.fromLTRB(horizontal, 18, horizontal, 28),
+      padding: EdgeInsets.fromLTRB(
+        horizontal,
+        18,
+        horizontal,
+        28 + duoBottomInset(context),
+      ),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
         mainAxisSpacing: 18,
@@ -539,7 +577,12 @@ class _HistoryTab extends ConsumerWidget {
     }
 
     return ListView.separated(
-      padding: EdgeInsets.fromLTRB(horizontal, 14, horizontal, 28),
+      padding: EdgeInsets.fromLTRB(
+        horizontal,
+        14,
+        horizontal,
+        28 + duoBottomInset(context),
+      ),
       itemCount: history.length + 1,
       separatorBuilder: (BuildContext _, int _) => const SizedBox(height: 14),
       itemBuilder: (BuildContext context, int index) {

@@ -9,6 +9,8 @@ import '../providers/download_providers.dart';
 import '../screens/player_screen.dart';
 import '../services/download/download_store.dart';
 import '../theme/app_colors.dart';
+import '../widgets/duo_layout.dart';
+import '../widgets/duo_reflow.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/page_header.dart';
 import '../widgets/page_layout.dart';
@@ -36,7 +38,6 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
-    final double horizontal = horizontalPagePadding(context);
     final AsyncValue<DownloadSnapshot> snapshot =
         ref.watch(downloadStoreProvider);
     final ValueNotifier<List<DownloadQueueItem>> queue =
@@ -45,45 +46,73 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     return Scaffold(
       backgroundColor: colors.page,
       body: AmbientGlow(
-        child: Column(
-          children: <Widget>[
-            const PageHeader(title: '我的下载'),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: horizontal),
-              child: UnderlineTabs(
-                labels: const <String>['已下载', '下载中'],
-                selectedIndex: _tabIndex,
-                onChanged: (int index) => setState(() => _tabIndex = index),
-              ),
+        child: AdaptivePage(
+          // 两栏列表要知道折痕在哪，须在扣掉安全区的这一层解出。
+          child: ContentFoldScope(
+            child: Builder(
+              builder: (BuildContext context) =>
+                  _buildContent(context, snapshot, queue),
             ),
-            Expanded(
-              child: SafeArea(
-                top: false,
-                child: _tabIndex == 0
-                    ? _DownloadedList(snapshot: snapshot, onBrowse: _goBrowse)
-                    : _QueueList(
-                        queue: queue,
-                        manager: ref.read(downloadManagerProvider),
-                        onBrowse: _goBrowse,
-                      ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+
+  /// 边距按 [AdaptivePage] 扣除安全区后的宽度算，因此放在它之下构建。
+  Widget _buildContent(
+    BuildContext context,
+    AsyncValue<DownloadSnapshot> snapshot,
+    ValueNotifier<List<DownloadQueueItem>> queue,
+  ) {
+    final double horizontal = horizontalPagePadding(context);
+    return Column(
+      children: <Widget>[
+        const PageHeader(title: '我的下载'),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: horizontal),
+          child: UnderlineTabs(
+            labels: const <String>['已下载', '下载中'],
+            selectedIndex: _tabIndex,
+            onChanged: (int index) => setState(() => _tabIndex = index),
+          ),
+        ),
+        Expanded(
+          child: SafeArea(
+            top: false,
+            child: _tabIndex == 0
+                ? _DownloadedList(snapshot: snapshot, onBrowse: _goBrowse)
+                : _QueueList(
+                    queue: queue,
+                    manager: ref.read(downloadManagerProvider),
+                    onBrowse: _goBrowse,
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-class _DownloadedList extends ConsumerWidget {
+class _DownloadedList extends StatefulWidget {
   const _DownloadedList({required this.snapshot, required this.onBrowse});
 
   final AsyncValue<DownloadSnapshot> snapshot;
   final VoidCallback onBrowse;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return snapshot.when(
+  State<_DownloadedList> createState() => _DownloadedListState();
+}
+
+class _DownloadedListState extends State<_DownloadedList> {
+  /// 每部剧一个 GlobalKey：单列与两栏之间切换（折叠、展开）时卡片换了
+  /// 父节点，靠它把「已展开」「删除中」的状态带过去。
+  final Map<String, GlobalKey> _cardKeys = <String, GlobalKey>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final VoidCallback onBrowse = widget.onBrowse;
+    return widget.snapshot.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (Object error, StackTrace _) => Center(
         child: Text('读取下载列表失败：$error',
@@ -104,12 +133,20 @@ class _DownloadedList extends ConsumerWidget {
             ),
           );
         }
-        return ListView.builder(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        _cardKeys.removeWhere(
+          (String id, GlobalKey _) =>
+              !data.dramas.any((DownloadedDrama drama) => drama.id == id),
+        );
+        return ReflowList(
+          // 卡片可展开，两栏各自堆叠，展开一张不在邻栏留空。
+          stackColumns: true,
           itemCount: data.dramas.length,
           itemBuilder: (BuildContext context, int index) {
             final DownloadedDrama drama = data.dramas[index];
-            return _DramaCard(drama: drama);
+            return _DramaCard(
+              key: _cardKeys.putIfAbsent(drama.id, GlobalKey.new),
+              drama: drama,
+            );
           },
         );
       },
@@ -118,7 +155,7 @@ class _DownloadedList extends ConsumerWidget {
 }
 
 class _DramaCard extends ConsumerStatefulWidget {
-  const _DramaCard({required this.drama});
+  const _DramaCard({super.key, required this.drama});
 
   final DownloadedDrama drama;
 
@@ -381,8 +418,7 @@ class _QueueList extends ConsumerWidget {
             ),
           );
         }
-        return ListView.builder(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        return ReflowList(
           itemCount: items.length,
           itemBuilder: (BuildContext context, int index) {
             final DownloadQueueItem item = items[index];

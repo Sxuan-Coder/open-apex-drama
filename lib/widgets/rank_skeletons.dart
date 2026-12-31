@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import 'duo_fold.dart';
 
 /// 一级分类 Tab 未就绪时的占位条（三枚胶囊）。
 class RankSkeletonTabs extends StatelessWidget {
@@ -48,6 +49,9 @@ class RankSkeletonSliver extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final DuoFoldSplit? fold = columns == 2
+        ? duoFoldSplitInPane(context, margin: horizontalPadding)
+        : null;
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(horizontalPadding, 6, horizontalPadding, 0),
       sliver: SliverList(
@@ -55,17 +59,15 @@ class RankSkeletonSliver extends StatelessWidget {
           final int start = index * columns;
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            // 与真实列表同一种排法：半折时占位块也让开折痕，数据到了不跳。
+            child: DuoFoldRow(
+              fold: fold,
+              gap: 18,
               children: <Widget>[
-                for (int j = start; j < start + columns; j++) ...<Widget>[
-                  Expanded(
-                    child: j < rows
-                        ? _SkeletonTile(isActor: isActor)
-                        : const SizedBox.shrink(),
-                  ),
-                  if (j < start + columns - 1) const SizedBox(width: 18),
-                ],
+                for (int j = start; j < start + columns; j++)
+                  j < rows
+                      ? _SkeletonTile(isActor: isActor)
+                      : const SizedBox.shrink(),
               ],
             ),
           );

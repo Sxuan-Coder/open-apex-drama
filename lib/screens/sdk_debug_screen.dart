@@ -9,9 +9,11 @@ import '../data/repository/repositories.dart';
 import '../models/catalog.dart';
 import '../models/drama.dart';
 import '../models/playback.dart';
+import '../player/player_environment.dart';
 import '../player/video_output.dart';
 import '../providers/data_providers.dart';
 import '../theme/app_colors.dart';
+import '../widgets/duo_layout.dart';
 import '../widgets/page_header.dart';
 import '../widgets/page_layout.dart';
 
@@ -276,6 +278,14 @@ class _SdkDebugScreenState extends ConsumerState<SdkDebugScreen> {
       _log('设置 UA 失败: $error');
     }
 
+    if (bundle != null) {
+      try {
+        await applyExternalAudioTrack(player, bundle);
+      } catch (error) {
+        _log('设置独立音轨失败: $error');
+      }
+    }
+
     await player.open(Media(stream.url));
 
     bool gotVideo = false;
@@ -304,231 +314,241 @@ class _SdkDebugScreenState extends ConsumerState<SdkDebugScreen> {
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
-    final double horizontal = horizontalPagePadding(context);
     final DataMode mode = ref.watch(dataModeProvider);
 
     return Scaffold(
       backgroundColor: colors.page,
-      body: Column(
-        children: <Widget>[
-          const PageHeader(title: 'SDK 调试'),
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(horizontal, 8, horizontal, 28),
-              children: <Widget>[
+      body: AdaptivePage(
+        child: Builder(
+          builder: (BuildContext context) => _buildContent(context, mode),
+        ),
+      ),
+    );
+  }
+
+  /// 边距按 [AdaptivePage] 扣除安全区后的宽度算，因此放在它之下构建。
+  Widget _buildContent(BuildContext context, DataMode mode) {
+    final AppColors colors = context.colors;
+    final double horizontal = horizontalPagePadding(context);
+    return Column(
+      children: <Widget>[
+        const PageHeader(title: 'SDK 调试'),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(horizontal, 8, horizontal, 28),
+            children: <Widget>[
+              _Section(
+                title: '数据源',
+                child: Row(
+                  children: <Widget>[
+                    _ModeChip(
+                      label: 'SDK 直连',
+                      selected: mode == DataMode.sdk,
+                      onTap: () => ref
+                          .read(dataModeProvider.notifier)
+                          .set(DataMode.sdk),
+                    ),
+                    const SizedBox(width: 8),
+                    _ModeChip(
+                      label: '演示数据',
+                      selected: mode == DataMode.mock,
+                      onTap: () => ref
+                          .read(dataModeProvider.notifier)
+                          .set(DataMode.mock),
+                    ),
+                  ],
+                ),
+              ),
+              _Section(
+                title: '① 发现 / 搜索',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: TextField(
+                            controller: _queryController,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              hintText: '关键词，如：闪婚',
+                            ),
+                            onSubmitted: _search,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _ActionButton(label: '搜索', onTap: _busy ? null : () => _search(_queryController.text)),
+                        const SizedBox(width: 8),
+                        _ActionButton(label: '发现', onTap: _busy ? null : _discover),
+                      ],
+                    ),
+                    const SizedBox(height: 9),
+                    _ActionButton(label: '一键跑通（发现→分集→解析）', onTap: _busy ? null : _runChain),
+                  ],
+                ),
+              ),
+              if (_series.isNotEmpty)
                 _Section(
-                  title: '数据源',
-                  child: Row(
+                  title: '② 选剧（${_series.length}）',
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: <Widget>[
-                      _ModeChip(
-                        label: 'SDK 直连',
-                        selected: mode == DataMode.sdk,
-                        onTap: () => ref
-                            .read(dataModeProvider.notifier)
-                            .set(DataMode.sdk),
-                      ),
-                      const SizedBox(width: 8),
-                      _ModeChip(
-                        label: '演示数据',
-                        selected: mode == DataMode.mock,
-                        onTap: () => ref
-                            .read(dataModeProvider.notifier)
-                            .set(DataMode.mock),
-                      ),
+                      for (final Drama drama in _series.take(12))
+                        _PickChip(
+                          label: drama.title,
+                          selected: identical(drama, _selectedSeries),
+                          onTap: () => setState(() {
+                            _selectedSeries = drama;
+                            _selectedEpisode = null;
+                            _bundle = null;
+                            _selectedStream = null;
+                          }),
+                        ),
                     ],
                   ),
                 ),
+              if (_selectedSeries != null)
                 _Section(
-                  title: '① 发现 / 搜索',
+                  title: '③ 分集（${_episodes.length}）',
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: <Widget>[
+                      _ActionButton(
+                        label: '加载分集',
+                        onTap: _busy ? null : _loadEpisodes,
+                      ),
+                      for (final EpisodeInfo episode in _episodes.take(20))
+                        _PickChip(
+                          label: '${episode.number}',
+                          selected: identical(episode, _selectedEpisode),
+                          onTap: () => setState(() {
+                            _selectedEpisode = episode;
+                            _bundle = null;
+                            _selectedStream = null;
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+              if (_selectedEpisode != null)
+                _Section(
+                  title: '④ 播放解析',
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: TextField(
-                              controller: _queryController,
-                              decoration: const InputDecoration(
-                                isDense: true,
-                                hintText: '关键词，如：闪婚',
-                              ),
-                              onSubmitted: _search,
-                            ),
+                      _ActionButton(label: '解析播放', onTap: _busy ? null : _resolve),
+                      if (_bundle != null) ...<Widget>[
+                        const SizedBox(height: 8),
+                        Text(
+                          '密钥: ${_bundle!.hasKey ? _bundle!.contentKeyHex : '无（未加密或解析失败）'}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: colors.textSecondary,
                           ),
-                          const SizedBox(width: 8),
-                          _ActionButton(label: '搜索', onTap: _busy ? null : () => _search(_queryController.text)),
-                          const SizedBox(width: 8),
-                          _ActionButton(label: '发现', onTap: _busy ? null : _discover),
-                        ],
-                      ),
-                      const SizedBox(height: 9),
-                      _ActionButton(label: '一键跑通（发现→分集→解析）', onTap: _busy ? null : _runChain),
+                        ),
+                        const SizedBox(height: 6),
+                        for (final StreamInfo s in _bundle!.streams)
+                          _PickChip(
+                            label: s.label,
+                            selected: identical(s, _selectedStream),
+                            onTap: () =>
+                                setState(() => _selectedStream = s),
+                          ),
+                      ],
                     ],
                   ),
                 ),
-                if (_series.isNotEmpty)
-                  _Section(
-                    title: '② 选剧（${_series.length}）',
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: <Widget>[
-                        for (final Drama drama in _series.take(12))
-                          _PickChip(
-                            label: drama.title,
-                            selected: identical(drama, _selectedSeries),
-                            onTap: () => setState(() {
-                              _selectedSeries = drama;
-                              _selectedEpisode = null;
-                              _bundle = null;
-                              _selectedStream = null;
-                            }),
+              if (_selectedStream != null)
+                _Section(
+                  title: '⑤ 试播（media_kit）',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      if (_videoController != null)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: AspectRatio(
+                            aspectRatio: 16 / 9,
+                            child: Video(controller: _videoController!),
                           ),
-                      ],
-                    ),
-                  ),
-                if (_selectedSeries != null)
-                  _Section(
-                    title: '③ 分集（${_episodes.length}）',
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: <Widget>[
-                        _ActionButton(
-                          label: '加载分集',
-                          onTap: _busy ? null : _loadEpisodes,
                         ),
-                        for (final EpisodeInfo episode in _episodes.take(20))
-                          _PickChip(
-                            label: '${episode.number}',
-                            selected: identical(episode, _selectedEpisode),
-                            onTap: () => setState(() {
-                              _selectedEpisode = episode;
-                              _bundle = null;
-                              _selectedStream = null;
-                            }),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: <Widget>[
+                          _ActionButton(
+                            label: '播放选中流',
+                            onTap: _busy ? null : _play,
                           ),
-                      ],
-                    ),
-                  ),
-                if (_selectedEpisode != null)
-                  _Section(
-                    title: '④ 播放解析',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        _ActionButton(label: '解析播放', onTap: _busy ? null : _resolve),
-                        if (_bundle != null) ...<Widget>[
-                          const SizedBox(height: 8),
-                          Text(
-                            '密钥: ${_bundle!.hasKey ? _bundle!.contentKeyHex : '无（未加密或解析失败）'}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: colors.textSecondary,
-                            ),
+                          const SizedBox(width: 8),
+                          _ActionButton(
+                            label: '停止',
+                            onTap: _busy
+                                ? null
+                                : () {
+                                    _unmountPlayer();
+                                    setState(() {});
+                                  },
                           ),
-                          const SizedBox(height: 6),
-                          for (final StreamInfo s in _bundle!.streams)
-                            _PickChip(
-                              label: s.label,
-                              selected: identical(s, _selectedStream),
-                              onTap: () =>
-                                  setState(() => _selectedStream = s),
-                            ),
                         ],
+                      ),
+                    ],
+                  ),
+                ),
+              _Section(
+                title: '设备 / 日志',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        _ActionButton(label: '重置设备', onTap: _busy ? null : _resetDevice),
+                        const SizedBox(width: 8),
+                        _ActionButton(
+                          label: '音频诊断',
+                          onTap: _busy ? null : _audioDiagnose,
+                        ),
+                        const SizedBox(width: 8),
+                        _ActionButton(
+                          label: '清空日志',
+                          onTap: () => setState(() => _logs.clear()),
+                        ),
                       ],
                     ),
-                  ),
-                if (_selectedStream != null)
-                  _Section(
-                    title: '⑤ 试播（media_kit）',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        if (_videoController != null)
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: AspectRatio(
-                              aspectRatio: 16 / 9,
-                              child: Video(controller: _videoController!),
-                            ),
-                          ),
-                        const SizedBox(height: 8),
-                        Row(
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      constraints: const BoxConstraints(maxHeight: 220),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceMuted,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            _ActionButton(
-                              label: '播放选中流',
-                              onTap: _busy ? null : _play,
-                            ),
-                            const SizedBox(width: 8),
-                            _ActionButton(
-                              label: '停止',
-                              onTap: _busy
-                                  ? null
-                                  : () {
-                                      _unmountPlayer();
-                                      setState(() {});
-                                    },
-                            ),
+                            for (final String line in _logs)
+                              Text(
+                                line,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  height: 1.5,
+                                  color: colors.textSecondary,
+                                ),
+                              ),
                           ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                _Section(
-                  title: '设备 / 日志',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          _ActionButton(label: '重置设备', onTap: _busy ? null : _resetDevice),
-                          const SizedBox(width: 8),
-                          _ActionButton(
-                            label: '音频诊断',
-                            onTap: _busy ? null : _audioDiagnose,
-                          ),
-                          const SizedBox(width: 8),
-                          _ActionButton(
-                            label: '清空日志',
-                            onTap: () => setState(() => _logs.clear()),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        width: double.infinity,
-                        constraints: const BoxConstraints(maxHeight: 220),
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceMuted,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: SingleChildScrollView(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              for (final String line in _logs)
-                                Text(
-                                  line,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    height: 1.5,
-                                    color: colors.textSecondary,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

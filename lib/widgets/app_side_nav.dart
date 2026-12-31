@@ -31,6 +31,10 @@ class AppSideNav extends StatelessWidget {
   static const double width = 196;
   static const double collapsedWidth = 74;
 
+  /// 实际占用宽度：左侧有安全区（横屏刘海）时背景延伸进去，条目区不变窄。
+  static double widthOf(BuildContext context, {required bool collapsed}) =>
+      (collapsed ? collapsedWidth : width) + MediaQuery.paddingOf(context).left;
+
   static const List<AppNavEntry> entries = <AppNavEntry>[
     AppNavEntry(
       label: '首页',
@@ -104,14 +108,13 @@ class AppSideNav extends StatelessWidget {
     // 收起/展开直接切换宽度：若用 AnimatedContainer 做宽度过渡，文字与
     // 图标会在中间宽度瞬间挤压溢出（桌面侧栏测试会直接报 RenderFlex）。
     return Container(
-      width: collapsed ? collapsedWidth : width,
+      width: widthOf(context, collapsed: collapsed),
       decoration: BoxDecoration(
         color: colors.navBar,
-        border: Border(
-          right: BorderSide(color: colors.hairline, width: 0.8),
-        ),
+        border: Border(right: BorderSide(color: colors.hairline, width: 0.8)),
       ),
       child: SafeArea(
+        right: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -349,8 +352,7 @@ class _SideNavItem extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 14.5,
                       height: 1.2,
-                      fontWeight:
-                          selected ? FontWeight.w700 : FontWeight.w500,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                       color: textColor,
                     ),
                   ),

@@ -4,7 +4,7 @@ publish_to: 'none'
 
 # 版本号规则：buildNumber = major*100 + minor*10 + patch（1.4.0 -> 140）
 # 与已发布 Release 的版本保持连续；发版用 tool/bump_version.ps1 自增。
-version: 1.12.0+220
+version: 1.13.0+230
 
 environment:
   sdk: ^3.13.7
@@ -22,7 +22,7 @@ dependencies:
     git:
       url: https://github.com/Sxuan-Coder/openhongguo.git
       path: bindings/flutter
-      ref: "6d9ccfa5c179ae05fdd5ae1761a932e6b841cc1c"
+      ref: "a8fe54bd2699f918501cbd6d2ce53b91c8ce0b5e"
   flutter_riverpod: ^3.4.3
   # iPhone Duo 折痕/铰链桥接（半折时把折痕发布给框架，让弹层避开折痕）；
   # Flutter 引擎在 iOS 上不填 MediaQuery.displayFeatures，非 Duo 设备无副作用。
@@ -33,6 +33,7 @@ dependencies:
   media_kit_libs_ios_video: ^1.1.4
   media_kit_libs_linux: ^1.2.1
   shared_preferences: ^2.5.6
+  shared_preferences_platform_interface: ^2.4.2
   url_launcher: ^6.3.3
   package_info_plus: ^10.2.2
   media_kit_libs_windows_video: ^1.0.11
